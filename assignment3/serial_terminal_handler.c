@@ -8,7 +8,7 @@
 
 #include "net/gcoap.h"
 #include "net/sock/udp.h"
-#include "net/utils.h"
+#include "net/sock/util.h"
 #include "shell.h"
 
 #define COAP_BUF_SIZE   (128U)
@@ -16,7 +16,7 @@
 
 
 /* Wird asynchron aufgerufen, wenn eine Antwort eingeht oder ein Timeout auftritt */
-static void _resp_handler(gcoap_request_memo_t *memo, coap_pkt_t *pdu,
+static void _resp_handler(const gcoap_request_memo_t *memo, coap_pkt_t *pdu,
                           const sock_udp_ep_t *remote)
 {
     (void)remote;
@@ -36,7 +36,6 @@ static void _resp_handler(gcoap_request_memo_t *memo, coap_pkt_t *pdu,
            pdu->payload_len);
 
     if (pdu->payload_len > 0) {
-        /* Payload ausgeben (ist nicht zwingend nullterminiert, daher %.*s) */
         printf("Payload: %.*s\n", pdu->payload_len, (char *)pdu->payload);
     }
 }
@@ -73,7 +72,8 @@ static size_t _send_coap_req(const sock_udp_ep_t *remote, unsigned method,
     }
 
     /* Paket an gcoap übergeben und Callback registrieren */
-    return gcoap_req_send(buf, len, remote, _resp_handler, NULL);
+    return gcoap_req_send(buf, len, remote, NULL, _resp_handler, NULL,
+                          GCOAP_SOCKET_TYPE_UNDEF);
 }
 
 
@@ -108,7 +108,7 @@ static int _coap_cmd(int argc, char **argv)
     // IPv6-Adresse und Port zusammenfügen, um sie an net_utils_str2ep zu übergeben
     snprintf(addr_port, sizeof(addr_port), "[%s]:%s", argv[2], argv[3]);
     // Adresse und Port in sock_udp_ep_t-Struktur umwandeln und prüfen
-    if (net_utils_str2ep(&remote, addr_port) != 0) {
+    if (sock_udp_str2ep(&remote, addr_port) != 0) {
         printf("coap: Ungültige Adresse oder Port '%s'\n", addr_port);
         return 1;
     }
@@ -133,6 +133,40 @@ static int _coap_cmd(int argc, char **argv)
 }   
 
 
+static ssize_t _hello_handler(coap_pkt_t *pdu, uint8_t *buf, size_t len,
+                              coap_request_ctx_t *ctx)
+{
+    (void)ctx;
+
+    const char *msg = "Hello RIOT!";
+    size_t msg_len = strlen(msg);
+
+    if (msg_len > pdu->payload_len) {
+        gcoap_resp_init(pdu, buf, len, COAP_CODE_INTERNAL_SERVER_ERROR);
+        return coap_opt_finish(pdu, COAP_OPT_FINISH_NONE);
+    }
+
+    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
+    size_t resp_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+
+    memcpy(pdu->payload, msg, msg_len);
+    return resp_len + msg_len;
+}
+
+static const coap_resource_t _resources[] = {
+    { "/hello", COAP_GET, _hello_handler, NULL },
+};
+
+static gcoap_listener_t _listener = {
+    .resources = &_resources[0],
+    .resources_len = ARRAY_SIZE(_resources),
+    .request_matcher = NULL,
+    .tl_type = GCOAP_SOCKET_TYPE_UNDEF,
+    .next = NULL,
+};
+
+
 /* Shell-Befehle registrieren */
 static const shell_command_t shell_commands[] = {
     { "coap", "CoAP-Anfragen über UDP senden", _coap_cmd },
@@ -141,6 +175,7 @@ static const shell_command_t shell_commands[] = {
 
 int main(void)
 {
+    gcoap_register_listener(&_listener);
     char line_buf[SHELL_DEFAULT_BUFSIZE];
     shell_run(shell_commands, line_buf, SHELL_DEFAULT_BUFSIZE);
     return 0;
