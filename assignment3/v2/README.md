@@ -1,0 +1,28 @@
+# IoT-CoAP-Firmware (Aufgabe 3)
+
+Die Dateien sind nach Aufgabenteil getrennt:
+
+- `task3a_coap_shell.c`: manuelle CoAP-GET-, POST- und PUT-Anfragen über die
+  serielle Shell.
+- `task3b_saul_coap.c`: `GET /saul` für SAUL-Messwerte und `PUT /led` für
+  SAUL-RGB-LEDs.
+- `task3c_sensor_readout.md` und `task3d_led_control.md`: Beispiele für die
+  Abfragen und Änderungen an freigegebenen Team-Knoten.
+- `main.c`: registriert Ressourcen und Shell-Befehl.
+
+Mit installiertem RIOT-Checkout im erwarteten Verzeichnis `../RIOT` kann die
+Anwendung aus diesem Ordner gebaut werden:
+
+```text
+make BOARD=<riot-board>
+```
+
+Falls RIOT an einem anderen Ort liegt, den Pfad explizit setzen:
+
+```text
+make BOARD=<riot-board> RIOTBASE=<pfad-zum-riot-checkout>
+```
+
+Die Beispiel-IPv6-Adressen und Zonen-IDs in den Aufgaben-Dateien sind zu
+ersetzen. CoAP-Zugriffe auf andere Knoten nur mit deren ausdrücklicher
+Freigabe durchführen.
