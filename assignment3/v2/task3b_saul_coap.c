@@ -222,7 +222,12 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
         num_values = 4;
     } else {
         num_values = 2;
-        cursor = strchr(cursor, ' ');
+        char *space = memchr(cursor, ' ', end - cursor);
+        if (space != NULL && (space + 1) < end) {
+            cursor = space + 1;
+        } else {
+            return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+        }
     }
 
     unsigned long values[num_values];
@@ -234,34 +239,41 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     while (cursor < end && isspace((unsigned char)*cursor)) {
         ++cursor;
     }
-    printf("Parsed %d values from payload\n", num_values);
-    printf("Values: ");
-    for (unsigned i = 0; i < num_values; ++i) {
-        printf("%lu ", values[i]);
-    }
-    printf("\n");
 
-    /*if (cursor != end || values[0] > INT_MAX ||
+    if (cursor != end || values[0] > INT_MAX ||
         values[1] > UINT8_MAX || values[2] > UINT8_MAX ||
         values[3] > UINT8_MAX) {
         return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
     }
 
-    saul_reg_t *led = saul_reg_find_nth((int)values[0]);
-    if (led == NULL || led->driver == NULL ||
-        led->driver->type != SAUL_ACT_LED_RGB) {
+    saul_reg_t *saul_idx = saul_reg_find_nth((int)values[0]);
+    /*if (saul_idx == NULL || saul_idx->driver == NULL ||
+        saul_idx->driver->type != SAUL_ACT_LED_RGB) {
         return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
-    }
+    }*/
 
-    phydat_t color = {
-        .val = { (int16_t)values[1], (int16_t)values[2], (int16_t)values[3] },
+    phydat_t data = {
+        .val = { NONE },
         .unit = UNIT_NONE,
         .scale = 0
     };
-    if (saul_reg_write(led, &color) != 3) {
+    if (values[0] == 16){
+        data = {
+            .val = { (int16_t)values[1], (int16_t)values[2], (int16_t)values[3] },
+            .unit = UNIT_NONE,
+            .scale = 0
+        };
+    } else {
+        data = {
+            .val = { (int16_t)values[1] },
+            .unit = UNIT_NONE,
+            .scale = 0
+        };
+    }
+    if (saul_reg_write(saul_idx, &data) != 3) {
         return gcoap_response(pdu, buf, len,
                               COAP_CODE_INTERNAL_SERVER_ERROR);
-    }*/
+    }
     return gcoap_response(pdu, buf, len, COAP_CODE_CHANGED);
 }
 
