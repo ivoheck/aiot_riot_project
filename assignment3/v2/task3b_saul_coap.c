@@ -190,6 +190,8 @@ static ssize_t _saul_read(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     size_t used = 0;
     unsigned index = 0;
 
+    index = 0;
+
     used += snprintf((char *)pdu->payload + used, capacity - used,
                      "SAUL read not implemented\n");
 
@@ -206,6 +208,8 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     size_t capacity = pdu->payload_len;
     size_t used = 0;
     unsigned index = 0;
+
+    index = 0;
 
     used += snprintf((char *)pdu->payload + used, capacity - used,
                      "SAUL write not implemented\n");
