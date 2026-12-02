@@ -21,76 +21,91 @@
 
 #define LED_PAYLOAD_MAX (48U)
 
-/* Ergänzt ein Textfragment nur dann, wenn noch genügend Platz im CoAP-Payload
- * frei ist. Ein zu großer Messwertkatalog wird ausdrücklich als Fehler gemeldet. */
-static int _append(char *buf, size_t capacity, size_t *used,
-                   const char *format, ...)
+/* Formatiert jeweils einen Datensatz und übergibt ihn dem Block2-Slicer.
+ * Der Slicer kopiert nur die Bytes des aktuell angeforderten Blocks. */
+static int _append_block(coap_pkt_t *pdu, coap_block_slicer_t *slicer,
+                         const char *format, ...)
 {
+    char line[256];
     va_list args;
     va_start(args, format);
-    int written = vsnprintf(buf + *used, capacity - *used, format, args);
+    int written = vsnprintf(line, sizeof(line), format, args);
     va_end(args);
-    if (written < 0 || (size_t)written >= capacity - *used) {
+    if (written < 0 || (size_t)written >= sizeof(line)) {
         return -1;
     }
-    *used += (size_t)written;
-    return 0;
+    return coap_blockwise_put_bytes_pkt(pdu, slicer, line, (size_t)written);
 }
 
 /* Liest jede Registry-Position über SAUL und schreibt die Messwerte als
- * menschenlesbaren Text in die Antwort. Werte und scale/unit bleiben erhalten. */
+ * menschenlesbaren Text in eine Block2-Antwort. Der Client fragt Folgeblöcke
+ * mit derselben Ressource und dem nächsten Blockindex einzeln ab. */
 static ssize_t _saul_get(coap_pkt_t *pdu, uint8_t *buf, size_t len,
                          coap_request_ctx_t *ctx)
 {
     (void)ctx;
+    coap_block_slicer_t slicer;
+    if (coap_block2_init(pdu, &slicer) < 0) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_OPTION);
+    }
+
     gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
     coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
-    size_t response_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
-    size_t capacity = pdu->payload_len;
-    size_t used = 0;
+    if (coap_opt_add_block2(pdu, &slicer, true) < 0) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
+    ssize_t response_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+    if (response_len < 0) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
     unsigned index = 0;
+    unsigned devices = 0;
 
     for (saul_reg_t *reg = saul_reg; reg != NULL; reg = reg->next, ++index) {
         phydat_t value;
         int dimensions = saul_reg_read(reg, &value);
         const char *name = (reg->name != NULL) ? reg->name : "unnamed";
         const char *class_name = saul_class_to_str(reg->driver->type);
+        ++devices;
 
         if (dimensions < 0) {
-            if (_append((char *)pdu->payload, capacity, &used,
-                        "%u %s type=%s read_error=%d\n", index, name,
-                        class_name, dimensions) < 0) {
+            if (_append_block(pdu, &slicer,
+                              "%u %s type=%s read_error=%d\n", index, name,
+                              class_name, dimensions) < 0) {
                 return gcoap_response(pdu, buf, len,
                                       COAP_CODE_INTERNAL_SERVER_ERROR);
             }
             continue;
         }
 
-        if (_append((char *)pdu->payload, capacity, &used,
-                    "%u %s type=%s dim=%d values=", index, name,
-                    class_name, dimensions) < 0) {
+        if (_append_block(pdu, &slicer,
+                          "%u %s type=%s dim=%d values=", index, name,
+                          class_name, dimensions) < 0) {
             return gcoap_response(pdu, buf, len,
                                   COAP_CODE_INTERNAL_SERVER_ERROR);
         }
         for (int axis = 0; axis < dimensions; ++axis) {
-            if (_append((char *)pdu->payload, capacity, &used, "%s%d",
-                        (axis == 0) ? "" : ",", value.val[axis]) < 0) {
+            if (_append_block(pdu, &slicer, "%s%d",
+                              (axis == 0) ? "" : ",", value.val[axis]) < 0) {
                 return gcoap_response(pdu, buf, len,
                                       COAP_CODE_INTERNAL_SERVER_ERROR);
             }
         }
-        if (_append((char *)pdu->payload, capacity, &used,
-                    " scale=%d unit=%d\n", value.scale, value.unit) < 0) {
+        if (_append_block(pdu, &slicer, " scale=%d unit=%d\n",
+                          value.scale, value.unit) < 0) {
             return gcoap_response(pdu, buf, len,
                                   COAP_CODE_INTERNAL_SERVER_ERROR);
         }
     }
 
-    if (used == 0 && _append((char *)pdu->payload, capacity, &used,
-                             "Keine SAUL-Geraete registriert\n") < 0) {
+    if (devices == 0 &&
+        _append_block(pdu, &slicer, "Keine SAUL-Geraete registriert\n") < 0) {
         return gcoap_response(pdu, buf, len, COAP_CODE_INTERNAL_SERVER_ERROR);
     }
-    return response_len + used;
+    coap_block2_finish(&slicer);
+    return pdu->payload - buf;
 }
 
 /* Liest genau vier dezimale Zahlen aus der PUT-Payload, ohne fehlende oder
@@ -164,10 +179,40 @@ static ssize_t _led_put(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     return gcoap_response(pdu, buf, len, COAP_CODE_CHANGED);
 }
 
+static ssize_t _saul_read(coap_pkt_t *pdu, uint8_t *buf, size_t len,
+                         coap_request_ctx_t *ctx)
+{
+    (void)ctx;
+    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
+    size_t response_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+    size_t capacity = pdu->payload_len;
+    size_t used = 0;
+    unsigned index = 0;
+
+    return response_len + used;
+}
+
+static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
+                         coap_request_ctx_t *ctx)
+{
+    (void)ctx;
+    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
+    size_t response_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+    size_t capacity = pdu->payload_len;
+    size_t used = 0;
+    unsigned index = 0;
+
+    return response_len + used;
+}
+
 /* Die Ressourcen sind alphabetisch sortiert, wie es gcoap erwartet. */
 static const coap_resource_t _resources[] = {
     { "/led", COAP_PUT, _led_put, NULL },
     { "/saul", COAP_GET, _saul_get, NULL },
+    { "/saul/read", COAP_GET, _saul_read, NULL },
+    { "/saul/write", COAP_PUT, _saul_write, NULL },
 };
 
 static gcoap_listener_t _listener = {

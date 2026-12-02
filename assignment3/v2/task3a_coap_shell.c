@@ -5,11 +5,13 @@
  * Sensorressourcen abfragen als auch schreibbare CoAP-Ressourcen bedienen.
  */
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "coap_shell.h"
 #include "net/gcoap.h"
+#include "net/nanocoap.h"
 #include "net/sock/udp.h"
 #include "net/sock/util.h"
 
@@ -17,34 +19,83 @@
 #define COAP_ENDPOINT_MAX     (80U)
 #define COAP_PAYLOAD_MAX      (96U)
 
+/* Ein einzelner aktiver Block2-GET wird nacheinander abgearbeitet. */
+static char _blockwise_path[CONFIG_NANOCOAP_URI_MAX];
+static bool _blockwise_get_active;
+
+static ssize_t _send_request(const sock_udp_ep_t *remote, unsigned method,
+                             const char *path, const char *payload,
+                             coap_block2_t *block, void *context);
+
 /* Antwort-Callback: gcoap ruft ihn bei einer Antwort, einem Fehler oder Timeout
  * auf. Die Antwortdaten werden direkt im seriellen Terminal ausgegeben. */
 static void _coap_response(const gcoap_request_memo_t *memo, coap_pkt_t *pdu,
                            const sock_udp_ep_t *remote)
 {
-    (void)remote;
+    bool is_blockwise_get = (memo->context == &_blockwise_get_active);
 
     if (memo->state == GCOAP_MEMO_TIMEOUT) {
+        if (is_blockwise_get) {
+            _blockwise_get_active = false;
+        }
         puts("CoAP: Timeout - keine Antwort erhalten");
         return;
     }
     if (memo->state != GCOAP_MEMO_RESP) {
+        if (is_blockwise_get) {
+            _blockwise_get_active = false;
+        }
         printf("CoAP: Fehler beim Empfang (Zustand %u)\n", memo->state);
         return;
     }
 
-    printf("CoAP: Antwort %u.%02u, %u Byte\n",
-           coap_get_code_class(pdu), coap_get_code_detail(pdu),
-           (unsigned)pdu->payload_len);
+    coap_block2_t block;
+    int blockwise = 0;
+    if (is_blockwise_get) {
+        blockwise = coap_get_block2(pdu, &block);
+        if (blockwise < 0) {
+            _blockwise_get_active = false;
+            puts("CoAP: Ungültige Block2-Option in der Antwort");
+            return;
+        }
+    }
+
+    if (!is_blockwise_get || blockwise != 1 || block.blknum == 0) {
+        printf("CoAP: Antwort %u.%02u, %u Byte\n",
+               coap_get_code_class(pdu), coap_get_code_detail(pdu),
+               (unsigned)pdu->payload_len);
+    }
     if (pdu->payload_len > 0) {
-        printf("%.*s\n", (int)pdu->payload_len, (char *)pdu->payload);
+        printf("%.*s", (int)pdu->payload_len, (char *)pdu->payload);
+    }
+    if (!is_blockwise_get || blockwise != 1 || !block.more) {
+        putchar('\n');
+    }
+
+    /* Bei einer Block2-Antwort den nächsten Teil derselben GET-Antwort
+     * anfordern, bis der Server das letzte Paket markiert. */
+    if (is_blockwise_get) {
+        if (blockwise == 1 && block.more) {
+            ++block.blknum;
+            ssize_t sent = _send_request(remote, COAP_METHOD_GET,
+                                         _blockwise_path, NULL, &block,
+                                         &_blockwise_get_active);
+            if (sent <= 0) {
+                _blockwise_get_active = false;
+                puts("CoAP: Nächster Antwortblock konnte nicht angefordert werden");
+            }
+            return;
+        }
+        _blockwise_get_active = false;
     }
 }
 
 /* Erstellt einen einzelnen Request-Puffer, hängt optional Text-Payload an und
- * übergibt die Anfrage asynchron an gcoap. */
+ * übergibt die Anfrage asynchron an gcoap. Ein Block2-Wert wird für die
+ * Folgeanfragen auf GET-Antwortblöcke ergänzt. */
 static ssize_t _send_request(const sock_udp_ep_t *remote, unsigned method,
-                             const char *path, const char *payload)
+                             const char *path, const char *payload,
+                             coap_block2_t *block, void *context)
 {
     uint8_t buf[COAP_REQUEST_BUF_SIZE];
     coap_pkt_t pdu;
@@ -52,6 +103,11 @@ static ssize_t _send_request(const sock_udp_ep_t *remote, unsigned method,
 
     if (gcoap_req_init(&pdu, buf, sizeof(buf), method, path) < 0) {
         puts("CoAP: Anfrage konnte nicht initialisiert werden");
+        return -1;
+    }
+
+    if (block != NULL && coap_opt_add_block2_control(&pdu, block) < 0) {
+        puts("CoAP: Block2-Option konnte nicht erstellt werden");
         return -1;
     }
 
@@ -70,7 +126,7 @@ static ssize_t _send_request(const sock_udp_ep_t *remote, unsigned method,
         len = coap_opt_finish(&pdu, COAP_OPT_FINISH_NONE);
     }
 
-    return gcoap_req_send(buf, len, remote, NULL, _coap_response, NULL,
+    return gcoap_req_send(buf, len, remote, NULL, _coap_response, context,
                           GCOAP_SOCKET_TYPE_UNDEF);
 }
 
@@ -122,6 +178,10 @@ int coap_cmd_handler(int argc, char **argv)
         puts("CoAP: GET benötigt keine Payload; POST und PUT benötigen eine");
         return 1;
     }
+    if (method == COAP_METHOD_GET && _blockwise_get_active) {
+        puts("CoAP: Bitte zuerst die laufende Block2-Antwort abwarten");
+        return 1;
+    }
 
     sock_udp_ep_t remote = { 0 };
     remote.family = AF_INET6;
@@ -149,8 +209,24 @@ int coap_cmd_handler(int argc, char **argv)
         payload_ptr = payload;
     }
 
-    ssize_t sent = _send_request(&remote, method, argv[3], payload_ptr);
+    void *context = NULL;
+    if (method == COAP_METHOD_GET) {
+        size_t path_len = strlen(argv[3]);
+        if (path_len >= sizeof(_blockwise_path)) {
+            puts("CoAP: URI-Pfad ist zu lang");
+            return 1;
+        }
+        memcpy(_blockwise_path, argv[3], path_len + 1);
+        _blockwise_get_active = true;
+        context = &_blockwise_get_active;
+    }
+
+    ssize_t sent = _send_request(&remote, method, argv[3], payload_ptr,
+                                 NULL, context);
     if (sent <= 0) {
+        if (method == COAP_METHOD_GET) {
+            _blockwise_get_active = false;
+        }
         puts("CoAP: Anfrage konnte nicht gesendet werden");
         return 1;
     }

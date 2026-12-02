@@ -3,9 +3,11 @@
 Die Dateien sind nach Aufgabenteil getrennt:
 
 - `task3a_coap_shell.c`: manuelle CoAP-GET-, POST- und PUT-Anfragen über die
-  serielle Shell.
+  serielle Shell. Bei einer Block2-Antwort fordert der Client Folgeblöcke
+  automatisch an.
 - `task3b_saul_coap.c`: `GET /saul` für SAUL-Messwerte und `PUT /led` für
-  SAUL-RGB-LEDs.
+  SAUL-RGB-LEDs. Die Sensorliste wird als CoAP-Block2-Antwort übertragen,
+  falls sie nicht in ein einzelnes CoAP-Paket passt.
 - `task3c_sensor_readout.md` und `task3d_led_control.md`: Beispiele für die
   Abfragen und Änderungen an freigegebenen Team-Knoten.
 - `main.c`: registriert Ressourcen und Shell-Befehl.
