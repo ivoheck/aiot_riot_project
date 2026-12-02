@@ -2,8 +2,8 @@
  * Aufgabe 3b: Peripherie über SAUL auslesen und als CoAP-Ressourcen anbieten.
  *
  * GET /saul listet alle registrierten SAUL-Geräte samt Messwerten.
- * PUT /saul akzeptiert "write saul-index wert" oder
- * "write led-index rot gruen blau".
+ * PUT /saul akzeptiert einen Index und einen bis drei SAUL-Werte.
+ * GET /saul mit Payload "read index" liest gezielt einen Registry-Eintrag.
  * PUT /led akzeptiert ebenfalls "saul-index rot gruen blau".
  */
 
@@ -113,8 +113,7 @@ static ssize_t _saul_get(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     return pdu->payload - buf;
 }
 
-/* Liest genau vier dezimale Zahlen aus der PUT-Payload, ohne fehlende oder
- * zusätzliche Werte sowie Werte außerhalb des erlaubten RGB-Bereichs zuzulassen. */
+/* Liest eine vorzeichenlose Dezimalzahl aus der Payload. */
 static int _parse_uint(char **cursor, char *end, unsigned long *value)
 {
     while (*cursor < end && isspace((unsigned char)**cursor)) {
@@ -133,6 +132,96 @@ static int _parse_uint(char **cursor, char *end, unsigned long *value)
     *cursor = next;
     *value = parsed;
     return 0;
+}
+
+/* Liest einen einzelnen SAUL-Eintrag für GET /saul/read <index>.
+ * Auch GET /saul mit Payload "read <index>" wird hierher geleitet. */
+static ssize_t _saul_read(coap_pkt_t *pdu, uint8_t *buf, size_t len,
+                          coap_request_ctx_t *ctx)
+{
+    (void)ctx;
+    char payload[SAUL_PAYLOAD_MAX];
+    if (pdu->payload_len == 0 || pdu->payload_len >= sizeof(payload) ||
+        memchr(pdu->payload, '\0', pdu->payload_len) != NULL) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+    memcpy(payload, pdu->payload, pdu->payload_len);
+    payload[pdu->payload_len] = '\0';
+
+    char *cursor = payload;
+    char *end = payload + pdu->payload_len;
+    while (cursor < end && isspace((unsigned char)*cursor)) {
+        ++cursor;
+    }
+    if ((size_t)(end - cursor) >= 4 && memcmp(cursor, "read", 4) == 0) {
+        cursor += 4;
+        if (cursor >= end || !isspace((unsigned char)*cursor)) {
+            return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+        }
+    }
+
+    unsigned long index;
+    if (_parse_uint(&cursor, end, &index) < 0) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+    while (cursor < end && isspace((unsigned char)*cursor)) {
+        ++cursor;
+    }
+    if (cursor != end || index > INT_MAX) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+
+    saul_reg_t *reg = saul_reg_find_nth((int)index);
+    if (reg == NULL || reg->driver == NULL) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+
+    phydat_t value;
+    int dimensions = saul_reg_read(reg, &value);
+    if (dimensions <= 0) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
+
+    char body[256];
+    size_t used = 0;
+    const char *name = (reg->name != NULL) ? reg->name : "unnamed";
+    const char *class_name = saul_class_to_str(reg->driver->type);
+    int written = snprintf(body, sizeof(body),
+                           "%lu %s type=%s dim=%d values=",
+                           index, name, class_name, dimensions);
+    if (written < 0 || (size_t)written >= sizeof(body)) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
+    used = (size_t)written;
+
+    for (int axis = 0; axis < dimensions; ++axis) {
+        written = snprintf(body + used, sizeof(body) - used, "%s%d",
+                           (axis == 0) ? "" : ",", value.val[axis]);
+        if (written < 0 || (size_t)written >= sizeof(body) - used) {
+            return gcoap_response(pdu, buf, len,
+                                  COAP_CODE_INTERNAL_SERVER_ERROR);
+        }
+        used += (size_t)written;
+    }
+    written = snprintf(body + used, sizeof(body) - used,
+                       " scale=%d unit=%d\n", value.scale, value.unit);
+    if (written < 0 || (size_t)written >= sizeof(body) - used) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
+    used += (size_t)written;
+
+    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
+    ssize_t response_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+    if (response_len < 0 || used > pdu->payload_len) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
+    memcpy(pdu->payload, body, used);
+    return response_len + used;
 }
 
 /* PUT /led ändert einen RGB-Aktuator anhand seines Index aus GET /saul.
@@ -220,23 +309,13 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     char *cursor = payload;
     char *end = payload + pdu->payload_len;
 
-    unsigned int num_values = 0;
-
-    if (isdigit((unsigned char)*cursor)) {
-        num_values = 4;
-    } else {
-        num_values = 2;
-        char *space = memchr(cursor, ' ', end - cursor);
-        if (space != NULL && (space + 1) < end) {
-            cursor = space + 1;
-        } else {
-            return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
-        }
+    /* "write" ist optionaler Payload-Text; die URI bleibt /saul. */
+    while (cursor < end && isspace((unsigned char)*cursor)) {
+        ++cursor;
     }
-
-    unsigned long values[num_values];
-    for (unsigned i = 0; i < num_values; ++i) {
-        if (_parse_uint(&cursor, end, &values[i]) < 0) {
+    if ((size_t)(end - cursor) >= 5 && memcmp(cursor, "write", 5) == 0) {
+        cursor += 5;
+        if (cursor >= end || !isspace((unsigned char)*cursor)) {
             return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
         }
     }
@@ -244,17 +323,27 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
         ++cursor;
     }
 
-    if (cursor != end || values[0] > INT_MAX ||
-        values[1] > UINT8_MAX || values[2] > UINT8_MAX ||
-        values[3] > UINT8_MAX) {
+    /* Ein Wert (Index + Wert) oder bis zu drei Werte für mehrdimensionale
+     * SAUL-Aktuatoren. */
+    unsigned long values[4];
+    unsigned count = 0;
+    while (cursor < end && count < ARRAY_SIZE(values)) {
+        if (_parse_uint(&cursor, end, &values[count]) < 0) {
+            return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+        }
+        ++count;
+        while (cursor < end && isspace((unsigned char)*cursor)) {
+            ++cursor;
+        }
+    }
+    if (cursor != end || count < 2 || values[0] > INT_MAX) {
         return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
     }
 
     saul_reg_t *saul_idx = saul_reg_find_nth((int)values[0]);
-    /*if (saul_idx == NULL || saul_idx->driver == NULL ||
-        saul_idx->driver->type != SAUL_ACT_LED_RGB) {
+    if (saul_idx == NULL || saul_idx->driver == NULL) {
         return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
-    }*/
+    }
 
     phydat_t data = {
         .val = { 0 },
@@ -262,20 +351,22 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
         .scale = 0
     };
 
-    if (values[0] == 16) {
-        data = (phydat_t){
-            .val = { (int16_t)values[1], (int16_t)values[2], (int16_t)values[3] },
-            .unit = UNIT_NONE,
-            .scale = 0
-        };
-    } else {
-        data = (phydat_t){
-            .val = { (int16_t)values[1] },
-            .unit = UNIT_NONE,
-            .scale = 0
-        };
+    for (unsigned i = 1; i < count; ++i) {
+        if (values[i] > INT16_MAX) {
+            return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+        }
+        data.val[i - 1] = (int16_t)values[i];
     }
-    if (saul_reg_write(saul_idx, &data) != 3) {
+
+    if (saul_idx->driver->type == SAUL_ACT_LED_RGB) {
+        for (unsigned i = 1; i < count; ++i) {
+            if (values[i] > UINT8_MAX) {
+                return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+            }
+        }
+    }
+
+    if (saul_reg_write(saul_idx, &data) <= 0) {
         return gcoap_response(pdu, buf, len,
                               COAP_CODE_INTERNAL_SERVER_ERROR);
     }
@@ -288,6 +379,9 @@ static ssize_t _saul_handler(coap_pkt_t *pdu, uint8_t *buf, size_t len,
                              coap_request_ctx_t *ctx)
 {
     if (coap_get_method(pdu) == COAP_METHOD_GET) {
+        if (pdu->payload_len > 0) {
+            return _saul_read(pdu, buf, len, ctx);
+        }
         return _saul_get(pdu, buf, len, ctx);
     }
     if (coap_get_method(pdu) == COAP_METHOD_PUT) {

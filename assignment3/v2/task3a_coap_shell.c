@@ -173,9 +173,8 @@ int coap_cmd_handler(int argc, char **argv)
         return 1;
     }
 
-    if ((method == COAP_METHOD_GET && argc != 4) ||
-        (method != COAP_METHOD_GET && argc < 5)) {
-        puts("CoAP: GET benötigt keine Payload; POST und PUT benötigen eine");
+    if (method != COAP_METHOD_GET && argc < 5) {
+        puts("CoAP: POST und PUT benötigen eine Payload");
         return 1;
     }
     if (method == COAP_METHOD_GET && _blockwise_get_active) {
