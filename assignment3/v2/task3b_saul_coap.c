@@ -179,7 +179,7 @@ static ssize_t _led_put(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     }
     return gcoap_response(pdu, buf, len, COAP_CODE_CHANGED);
 }
-
+/*
 static ssize_t _saul_read(coap_pkt_t *pdu, uint8_t *buf, size_t len,
                          coap_request_ctx_t *ctx)
 {
@@ -199,7 +199,7 @@ static ssize_t _saul_read(coap_pkt_t *pdu, uint8_t *buf, size_t len,
                      "SAUL read not implemented\n");
 
     return response_len + used;
-}
+}*/
 
 static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
                          coap_request_ctx_t *ctx)
@@ -216,7 +216,7 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     char *cursor = payload;
     char *end = payload + pdu->payload_len;
 
-    int num_values = 0;
+    unsigned int num_values = 0;
 
     if (isdigit((unsigned char)*cursor)) {
         num_values = 4;
