@@ -20,6 +20,7 @@
 #include "saul_reg.h"
 
 #define LED_PAYLOAD_MAX (48U)
+#define SAUL_PAYLOAD_MAX (48U)
 
 /* Formatiert jeweils einen Datensatz und übergibt ihn dem Block2-Slicer.
  * Der Slicer kopiert nur die Bytes des aktuell angeforderten Blocks. */
@@ -204,29 +205,72 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
                          coap_request_ctx_t *ctx)
 {
     (void)ctx;
-    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
-    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
-    size_t response_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
-    size_t capacity = pdu->payload_len;
-    size_t used = 0;
-    unsigned index = 0;
+    char payload[SAUL_PAYLOAD_MAX];
+    if (pdu->payload_len == 0 || pdu->payload_len >= sizeof(payload) ||
+        memchr(pdu->payload, '\0', pdu->payload_len) != NULL) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+    memcpy(payload, pdu->payload, pdu->payload_len);
+    payload[pdu->payload_len] = '\0';
 
-    if (index == 0) {
-        index = 1;
+    char *cursor = payload;
+    char *end = payload + pdu->payload_len;
+
+    int num_values = 0;
+
+    if (isdigit((unsigned char)*cursor)) {
+        num_values = 4;
+    } else {
+        num_values = 2;
+        cursor = strchr(cursor, ' ');
     }
 
-    used += snprintf((char *)pdu->payload + used, capacity - used,
-                     "SAUL write not implemented\n");
+    unsigned long values[num_values];
+    for (unsigned i = 0; i < num_values; ++i) {
+        if (_parse_uint(&cursor, end, &values[i]) < 0) {
+            return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+        }
+    }
+    while (cursor < end && isspace((unsigned char)*cursor)) {
+        ++cursor;
+    }
+    printf("Parsed %d values from payload\n", num_values);
+    printf("Values: ");
+    for (unsigned i = 0; i < num_values; ++i) {
+        printf("%lu ", values[i]);
+    }
+    printf("\n");
 
-    return response_len + used;
+    /*if (cursor != end || values[0] > INT_MAX ||
+        values[1] > UINT8_MAX || values[2] > UINT8_MAX ||
+        values[3] > UINT8_MAX) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+
+    saul_reg_t *led = saul_reg_find_nth((int)values[0]);
+    if (led == NULL || led->driver == NULL ||
+        led->driver->type != SAUL_ACT_LED_RGB) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_BAD_REQUEST);
+    }
+
+    phydat_t color = {
+        .val = { (int16_t)values[1], (int16_t)values[2], (int16_t)values[3] },
+        .unit = UNIT_NONE,
+        .scale = 0
+    };
+    if (saul_reg_write(led, &color) != 3) {
+        return gcoap_response(pdu, buf, len,
+                              COAP_CODE_INTERNAL_SERVER_ERROR);
+    }*/
+    return gcoap_response(pdu, buf, len, COAP_CODE_CHANGED);
 }
 
 /* Die Ressourcen sind alphabetisch sortiert, wie es gcoap erwartet. */
 static const coap_resource_t _resources[] = {
     { "/led", COAP_PUT, _led_put, NULL },
     { "/saul", COAP_GET, _saul_get, NULL },
-    { "/saul/read", COAP_GET, _saul_read, NULL },
-    { "/saul/write", COAP_PUT, _saul_write, NULL },
+    //{ "/saul", COAP_GET, _saul_read, NULL },
+    { "/saul", COAP_PUT, _saul_write, NULL },
 };
 
 static gcoap_listener_t _listener = {
