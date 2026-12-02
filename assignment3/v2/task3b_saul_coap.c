@@ -253,18 +253,19 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     }*/
 
     phydat_t data = {
-        .val = { NONE },
+        .val = { 0 },
         .unit = UNIT_NONE,
         .scale = 0
     };
-    if (values[0] == 16){
-        data = {
+
+    if (values[0] == 16) {
+        data = (phydat_t){
             .val = { (int16_t)values[1], (int16_t)values[2], (int16_t)values[3] },
             .unit = UNIT_NONE,
             .scale = 0
         };
     } else {
-        data = {
+        data = (phydat_t){
             .val = { (int16_t)values[1] },
             .unit = UNIT_NONE,
             .scale = 0
