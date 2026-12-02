@@ -2,8 +2,9 @@
  * Aufgabe 3b: Peripherie über SAUL auslesen und als CoAP-Ressourcen anbieten.
  *
  * GET /saul listet alle registrierten SAUL-Geräte samt Messwerten.
- * PUT /led akzeptiert "saul-index rot gruen blau" und schreibt ausschließlich
- * in einen als RGB-LED klassifizierten SAUL-Aktuator.
+ * PUT /saul akzeptiert "write saul-index wert" oder
+ * "write led-index rot gruen blau".
+ * PUT /led akzeptiert ebenfalls "saul-index rot gruen blau".
  */
 
 #include <ctype.h>
@@ -21,6 +22,9 @@
 
 #define LED_PAYLOAD_MAX (48U)
 #define SAUL_PAYLOAD_MAX (48U)
+
+static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
+                            coap_request_ctx_t *ctx);
 
 /* Formatiert jeweils einen Datensatz und übergibt ihn dem Block2-Slicer.
  * Der Slicer kopiert nur die Bytes des aktuell angeforderten Blocks. */
@@ -278,12 +282,24 @@ static ssize_t _saul_write(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     return gcoap_response(pdu, buf, len, COAP_CODE_CHANGED);
 }
 
+/* Ein einzelner Handler verarbeitet beide Methoden der /saul-Ressource.
+ * So kann gcoap nicht an einem doppelten Pfad mit nur GET vorbeimatchen. */
+static ssize_t _saul_handler(coap_pkt_t *pdu, uint8_t *buf, size_t len,
+                             coap_request_ctx_t *ctx)
+{
+    if (coap_get_method(pdu) == COAP_METHOD_GET) {
+        return _saul_get(pdu, buf, len, ctx);
+    }
+    if (coap_get_method(pdu) == COAP_METHOD_PUT) {
+        return _saul_write(pdu, buf, len, ctx);
+    }
+    return gcoap_response(pdu, buf, len, COAP_CODE_METHOD_NOT_ALLOWED);
+}
+
 /* Die Ressourcen sind alphabetisch sortiert, wie es gcoap erwartet. */
 static const coap_resource_t _resources[] = {
     { "/led", COAP_PUT, _led_put, NULL },
-    { "/saul", COAP_GET, _saul_get, NULL },
-    //{ "/saul", COAP_GET, _saul_read, NULL },
-    { "/saul", COAP_PUT, _saul_write, NULL },
+    { "/saul", COAP_GET | COAP_PUT, _saul_handler, NULL },
 };
 
 static gcoap_listener_t _listener = {

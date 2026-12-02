@@ -28,3 +28,12 @@ make BOARD=<riot-board> RIOTBASE=<pfad-zum-riot-checkout>
 Die Beispiel-IPv6-Adressen und Zonen-IDs in den Aufgaben-Dateien sind zu
 ersetzen. CoAP-Zugriffe auf andere Knoten nur mit deren ausdrücklicher
 Freigabe durchführen.
+
+Für den SAUL-Schreibhandler lautet der Shell-Befehl beispielsweise:
+
+```text
+coap put [fe80::a4cd:e975:33b9:b624%7]:5683 /saul write 16 0 0 0
+```
+
+`write` ist hier Teil der Payload. Die Werte nach dem Index werden als RGB
+interpretiert, wenn der ausgewählte SAUL-Eintrag als RGB-LED registriert ist.
