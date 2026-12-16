@@ -390,6 +390,21 @@ static ssize_t _saul_handler(coap_pkt_t *pdu, uint8_t *buf, size_t len,
     return gcoap_response(pdu, buf, len, COAP_CODE_METHOD_NOT_ALLOWED);
 }
 
+static void _on_ep_event(cord_ep_standalone_event_t event)
+{
+    switch (event) {
+        case CORD_EP_REGISTERED:
+            puts("RD endpoint event: now registered with a RD");
+            break;
+        case CORD_EP_DEREGISTERED:
+            puts("RD endpoint event: dropped client registration");
+            break;
+        case CORD_EP_UPDATED:
+            puts("RD endpoint event: successfully updated client registration");
+            break;
+    }
+}
+
 /* Die Ressourcen sind alphabetisch sortiert, wie es gcoap erwartet. */
 static const coap_resource_t _resources[] = {
     { "/led", COAP_PUT, _led_put, NULL },
@@ -407,4 +422,5 @@ static gcoap_listener_t _listener = {
 void saul_coap_init(void)
 {
     gcoap_register_listener(&_listener);
+    cord_ep_standalone_reg_cb(_on_ep_event);
 }
