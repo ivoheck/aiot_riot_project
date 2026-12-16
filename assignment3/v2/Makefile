@@ -12,4 +12,6 @@ USEMODULE += shell
 USEMODULE += shell_cmds_default
 USEMODULE += saul_default
 
+CFLAGS+="-DSTDIO_RX_BUFSIZE=256"
+
 include $(RIOTBASE)/Makefile.include
