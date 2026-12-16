@@ -19,6 +19,7 @@
 #include "net/gcoap.h"
 #include "saul.h"
 #include "saul_reg.h"
+#include "net/cord/ep_standalone.h"
 
 #define LED_PAYLOAD_MAX (48U)
 #define SAUL_PAYLOAD_MAX (48U)
