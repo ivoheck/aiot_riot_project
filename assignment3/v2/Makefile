@@ -11,6 +11,7 @@ USEMODULE += gcoap
 USEMODULE += shell
 USEMODULE += shell_cmds_default
 USEMODULE += saul_default
+USEMODULE += cord_ep_standalone
 
 CFLAGS+="-DSTDIO_RX_BUFSIZE=256"
 
