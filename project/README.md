@@ -5,6 +5,10 @@ button is pressed briefly. A long press only prints to the serial terminal.
 
 - `micro_controller/`: RIOT firmware (Adafruit Feather nRF52840 Sense)
 - `backend/coap_server.py`: CoAP test server for the laptop
+- `run_project.sh`: build, flash and open the node's terminal
+- `setup_pi.sh`: border router setup for the Pi
+
+All commands below are run from this folder (`project/`).
 
 ## 1. Remote address (`Makefile.local`)
 
@@ -50,7 +54,7 @@ The CoAP server needs Python 3 with `aiocoap`:
 ```sh
 python3 -m venv ~/coap-venv
 ~/coap-venv/bin/pip install aiocoap
-~/coap-venv/bin/python -u project/backend/coap_server.py
+~/coap-venv/bin/python -u backend/coap_server.py
 ```
 
 It prints `POST /btn from ...` for every message and answers `2.04 Changed`.
