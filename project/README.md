@@ -2,7 +2,7 @@
 
 The node (RIOT, Adafruit Feather nRF52840 Sense) sends an empty CoAP `POST /btn`
 when its button is pressed briefly. The backend on the remote device (laptop)
-receives it and exposes the last press via HTTP.
+receives it and pushes every press to a webpage, which flashes green.
 
 ```
 project/
@@ -40,7 +40,8 @@ python3 -m venv ~/coap-venv
 bash backend/start_server.sh
 ```
 
-CoAP on UDP 5683, HTTP on TCP 8000. Last press: `http://localhost:8000/button/press`.
+CoAP on UDP 5683, HTTP on TCP 8000. Open `http://localhost:8000/`: the page
+turns green for a moment on every button press (pushed via Server-Sent Events).
 The script uses `~/coap-venv`, set `VENV=...` for another environment.
 
 Replies to the node must go through the Pi and use the address the node sent

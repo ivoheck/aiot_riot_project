@@ -1,10 +1,20 @@
-"""Web part: HTTP API of the backend."""
+"""Web part: a page that flashes green on every button press.
 
+The page keeps one connection open (Server-Sent Events); each CoAP POST /btn
+is pushed through it immediately, so no polling is needed.
+"""
+
+import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse, StreamingResponse
 
 from . import coap, state
+
+SSE_KEEPALIVE_S = 15
+INDEX = Path(__file__).parent.parent / "static" / "index.html"
 
 
 @asynccontextmanager
@@ -18,7 +28,25 @@ async def _lifespan(app: FastAPI):
 app = FastAPI(lifespan=_lifespan)
 
 
-@app.get("/button/press")
-async def last_press():
-    """The most recent button press, or null if there was none."""
-    return state.get_last_press()
+@app.get("/")
+async def index():
+    return FileResponse(INDEX, media_type="text/html")
+
+
+@app.get("/events")
+async def events():
+    queue = state.subscribe()
+
+    async def stream():
+        try:
+            while True:
+                try:
+                    source = await asyncio.wait_for(queue.get(), SSE_KEEPALIVE_S)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                yield f"data: {source}\n\n"
+        finally:
+            state.unsubscribe(queue)
+
+    return StreamingResponse(stream(), media_type="text/event-stream")

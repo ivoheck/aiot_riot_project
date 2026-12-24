@@ -1,20 +1,27 @@
-"""Shared state between the CoAP part and the web part."""
+"""Shared state between the CoAP part and the web part.
 
-from datetime import datetime
+Holds no data, only hands each button press on to whoever wants to be notified.
+"""
 
-# Most recent button press: {"source": ..., "time": ...}, or None so far.
-_last_press = None
+import asyncio
+
+# One queue per connected webpage, filled by the CoAP part, drained by the web part.
+_listeners: set[asyncio.Queue] = set()
 
 
 def on_button_press(source: str) -> None:
-    """Record a button press. Called by the CoAP part, read by the web part."""
-    global _last_press
-    _last_press = {
-        "source": source,
-        "time": datetime.now().isoformat(timespec="milliseconds"),
-    }
-    print(f"button press at {_last_press['time']} from {source}")
+    """Report a button press. Called by the CoAP part."""
+    print(f"button press from {source}")
+    for queue in _listeners:
+        queue.put_nowait(source)
 
 
-def get_last_press() -> dict | None:
-    return _last_press
+def subscribe() -> asyncio.Queue:
+    """Register a listener; it receives the source of every future press."""
+    queue: asyncio.Queue = asyncio.Queue()
+    _listeners.add(queue)
+    return queue
+
+
+def unsubscribe(queue: asyncio.Queue) -> None:
+    _listeners.discard(queue)

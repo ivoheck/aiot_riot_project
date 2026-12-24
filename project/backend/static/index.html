@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Button</title>
+    <style>
+      body { font-family: sans-serif; margin: 3rem; transition: background 0.4s; }
+      body.pressed { background: #4caf50; transition: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Button</h1>
+    <p id="status">waiting for a press</p>
+    <script>
+      const status = document.getElementById('status');
+      const events = new EventSource('/events');
+      events.onmessage = (e) => {
+        document.body.classList.add('pressed');
+        status.textContent = 'pressed by ' + e.data;
+        setTimeout(() => document.body.classList.remove('pressed'), 300);
+      };
+    </script>
+  </body>
+</html>
