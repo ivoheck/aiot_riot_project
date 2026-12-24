@@ -1,3 +1,4 @@
 bin
 Makefile.local
 setup_pi.local.sh
+__pycache__/
