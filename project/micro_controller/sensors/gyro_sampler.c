@@ -8,7 +8,9 @@
  */
 
 #include <stdio.h>
+#include <stdint.h>
 
+#include "gateways/coap_gateway.h"
 #include "lsm6dsxx.h"
 #include "lsm6dsxx_params.h"
 #include "msg.h"
@@ -68,6 +70,7 @@ static void *_sampler_thread(void *arg)
             }
             else {
                 printf("GYRO %u: %d %d %d\n", n, data.x, data.y, data.z);
+                coap_gw_send_gyro((uint16_t)n, data.x, data.y, data.z);
             }
             n++;
         }
