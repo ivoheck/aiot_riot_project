@@ -1,10 +1,12 @@
-"""Web part: a page that flashes green on every button press.
+"""Web part: a page that flashes green on every button press and shows the
+gyro values as they arrive.
 
 The page keeps one connection open (Server-Sent Events); each CoAP POST /btn
-is pushed through it immediately, so no polling is needed.
+and /gyro is pushed through it immediately, so no polling is needed.
 """
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -41,11 +43,12 @@ async def events():
         try:
             while True:
                 try:
-                    source = await asyncio.wait_for(queue.get(), SSE_KEEPALIVE_S)
+                    item = await asyncio.wait_for(queue.get(), SSE_KEEPALIVE_S)
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
                     continue
-                yield f"data: {source}\n\n"
+                event, data = item
+                yield f"event: {event}\ndata: {json.dumps(data)}\n\n"
         finally:
             state.unsubscribe(queue)
 

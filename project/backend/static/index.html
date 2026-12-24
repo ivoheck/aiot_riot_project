@@ -11,14 +11,20 @@
   <body>
     <h1>Button</h1>
     <p id="status">waiting for a press</p>
+    <p id="gyro">gyro: -</p>
     <script>
       const status = document.getElementById('status');
+      const gyro = document.getElementById('gyro');
       const events = new EventSource('/events');
-      events.onmessage = (e) => {
+      events.addEventListener('press', (e) => {
         document.body.classList.add('pressed');
-        status.textContent = 'pressed by ' + e.data;
+        status.textContent = 'pressed by ' + JSON.parse(e.data).source;
         setTimeout(() => document.body.classList.remove('pressed'), 300);
-      };
+      });
+      events.addEventListener('gyro', (e) => {
+        const d = JSON.parse(e.data);
+        gyro.textContent = `gyro #${d.seq}: x ${d.x}  y ${d.y}  z ${d.z}`;
+      });
     </script>
   </body>
 </html>
