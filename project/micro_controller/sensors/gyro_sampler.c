@@ -9,9 +9,9 @@
 
 #include <stdio.h>
 
+#include "lsm6dsxx.h"
+#include "lsm6dsxx_params.h"
 #include "msg.h"
-#include "saul.h"
-#include "saul_reg.h"
 #include "thread.h"
 #include "ztimer.h"
 
@@ -24,7 +24,7 @@
 
 static char _stack[THREAD_STACKSIZE_DEFAULT];
 static kernel_pid_t _pid = KERNEL_PID_UNDEF;
-static saul_reg_t *_gyro;
+static lsm6dsxx_t _dev;
 
 /* Wait until the nth period since start has begun. */
 static void _wait_for_slot(uint32_t start, uint32_t n)
@@ -62,14 +62,12 @@ static void *_sampler_thread(void *arg)
                 }
             }
 
-            phydat_t data;
-            int dims = saul_reg_read(_gyro, &data);
-            if (dims != 3) {
-                printf("GYRO %u: read error %d\n", n, dims);
+            lsm6dsxx_3d_data_t data;
+            if (lsm6dsxx_read_gyro(&_dev, &data) != LSM6DSXX_OK) {
+                printf("GYRO %u: read error\n", n);
             }
             else {
-                printf("GYRO %u: %d %d %d\n", n,
-                       data.val[0], data.val[1], data.val[2]);
+                printf("GYRO %u: %d %d %d\n", n, data.x, data.y, data.z);
             }
             n++;
         }
@@ -79,9 +77,8 @@ static void *_sampler_thread(void *arg)
 
 int gyro_sampler_init(void)
 {
-    _gyro = saul_reg_find_type(SAUL_SENSE_GYRO);
-    if (_gyro == NULL) {
-        puts("gyro_sampler: no gyro found");
+    if (lsm6dsxx_init(&_dev, &lsm6dsxx_params[0]) != LSM6DSXX_OK) {
+        puts("gyro_sampler: gyro init failed");
         return -1;
     }
 
@@ -92,12 +89,19 @@ int gyro_sampler_init(void)
 
 void gyro_sampler_start(void)
 {
+    if (_pid == KERNEL_PID_UNDEF) {
+        puts("gyro_sampler: not initialized");
+        return;
+    }
     msg_t msg = { .type = GYRO_SAMPLER_MSG_TYPE_START };
     msg_send(&msg, _pid);
 }
 
 void gyro_sampler_stop(void)
 {
+    if (_pid == KERNEL_PID_UNDEF) {
+        return;
+    }
     msg_t msg = { .type = GYRO_SAMPLER_MSG_TYPE_STOP };
     msg_send(&msg, _pid);
 }

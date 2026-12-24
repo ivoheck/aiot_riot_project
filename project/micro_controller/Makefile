@@ -12,9 +12,7 @@ USEMODULE += auto_init_gnrc_netif
 USEMODULE += gnrc_ipv6_default
 USEMODULE += gcoap
 
-# Gyro sensor on the board, read via SAUL. The registry (saul_reg)
-# is not pulled in by the driver and has to be listed explicitly.
-USEMODULE += saul_reg
+# Gyro sensor on the board (initialized in sensors/gyro_sampler.c).
 USEMODULE += lsm6dsxx
 
 SRC = main.c
