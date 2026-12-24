@@ -5,6 +5,7 @@
 #include "event.h"
 #include "gateways/coap_gateway.h"
 #include "periph/gpio.h"
+#include "sensors/gyro_sampler.h"
 #include "ztimer.h"
 
 #define DEBOUNCE_MS     (20U)
@@ -53,11 +54,13 @@ static void _send_short_press_call(void)
 static void _send_long_press_start_call(void)
 {
     puts("CALL: long_press_start");
+    gyro_sampler_start();
 }
 
 static void _send_long_press_end_call(void)
 {
     puts("CALL: long_press_end");
+    gyro_sampler_stop();
 }
 
 static bool _is_down(void)
@@ -156,6 +159,8 @@ int main(void)
         puts("Button initialization failed");
         return 1;
     }
+
+    gyro_sampler_init();
 
     if (coap_gw_init() < 0) {
         return 1;
