@@ -1,9 +1,0 @@
-# Copy to setup_pi.local.sh and fill in your node's values.
-# Take them from "ifconfig" on the node's serial terminal.
-
-# Global IPv6 address of the node
-NODE_ADDR="2001:67c:254:b0b2:affe:6dc5:3197:f720"
-# Link-local address of the node (cannot be derived from the MAC)
-NODE_ADDR_LL="fe80::e4eb:bdc5:3197:f720"
-# MAC (802.15.4) address of the node
-NODE_MAC="e6:eb:bd:c5:31:97:f7:20"
