@@ -42,7 +42,14 @@ bash backend/start_server.sh
 
 CoAP on UDP 5683, HTTP on TCP 8000. Open `http://localhost:8000/`: the page
 turns green for a moment on every button press (pushed via Server-Sent Events).
-The script uses `~/coap-venv`, set `VENV=...` for another environment.
+Hover over the blue control to turn the board LED blue; leaving it turns the LED
+off. This requires the board to have sent at least one button or gyro event so
+the backend can learn its address.
+
+The node accepts `PUT /ledred`, `PUT /ledgreen` and `PUT /ledblue` without a
+payload. `PUT /led` accepts three decimal RGB values from 0 to 255, for example
+`coap put <node-address>:5683 /led 255 80 0`. The script uses `~/coap-venv`,
+set `VENV=...` for another environment.
 
 Replies to the node must go through the Pi and use the address the node sent
 to, otherwise gcoap on the node discards them. This route is lost on reboot:

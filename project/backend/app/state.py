@@ -4,10 +4,22 @@ Holds no data, only hands each event on to whoever wants to be notified.
 """
 
 import asyncio
+from typing import Optional
 
 # One queue per connected webpage, filled by the CoAP part, drained by the web
 # part. Items are (event name, data) tuples.
 _listeners: set[asyncio.Queue] = set()
+_node_hostinfo: Optional[str] = None
+
+
+def on_node_request(hostinfo: str) -> None:
+    """Remember the node address so the HTTP API can proxy LED commands."""
+    global _node_hostinfo
+    _node_hostinfo = hostinfo
+
+
+def node_hostinfo() -> Optional[str]:
+    return _node_hostinfo
 
 
 def _publish(event: str, data) -> None:

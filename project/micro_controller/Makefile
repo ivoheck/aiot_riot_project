@@ -11,12 +11,14 @@ USEMODULE += netdev_default
 USEMODULE += auto_init_gnrc_netif
 USEMODULE += gnrc_ipv6_default
 USEMODULE += gcoap
+USEMODULE += saul_default
 
 # Gyro sensor on the board (initialized in sensors/gyro_sampler.c).
 USEMODULE += lsm6dsxx
 
 SRC = main.c
 SRC += gateways/coap_gateway.c
+SRC += actors/led.c
 SRC += sensors/gyro_sampler.c
 
 # Target as "[IPv6%Interface]:Port", override on the make command line.

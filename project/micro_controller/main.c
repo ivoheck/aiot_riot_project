@@ -3,6 +3,7 @@
 
 #include "board.h"
 #include "event.h"
+#include "actors/led.h"
 #include "gateways/coap_gateway.h"
 #include "periph/gpio.h"
 #include "sensors/gyro_sampler.h"
@@ -161,6 +162,9 @@ int main(void)
     }
 
     gyro_sampler_init();
+    if (led_init() < 0) {
+        puts("LED control unavailable; CoAP LED requests will fail");
+    }
 
     if (coap_gw_init() < 0) {
         return 1;
