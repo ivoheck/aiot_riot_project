@@ -5,6 +5,7 @@
 #include "event.h"
 #include "actors/led.h"
 #include "gateways/coap_gateway.h"
+#include "coap/coap_listener.h"
 #include "periph/gpio.h"
 #include "sensors/gyro_sampler.h"
 #include "ztimer.h"
@@ -158,6 +159,11 @@ int main(void)
 
     if (gpio_init_int(BTN0_PIN, BTN0_MODE, GPIO_BOTH, _btn_isr, NULL) < 0) {
         puts("Button initialization failed");
+        return 1;
+    }
+
+    if (coap_listener_init() < 0) {
+        puts("CoAP listener initialization failed");
         return 1;
     }
 
