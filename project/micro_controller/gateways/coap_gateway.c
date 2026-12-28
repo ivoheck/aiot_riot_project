@@ -51,7 +51,6 @@ int coap_gw_init(void)
     }
 
     _ready = true;
-    gcoap_register_listener(&_led_listener);
     return 0;
 }
 
