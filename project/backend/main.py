@@ -1,3 +1,11 @@
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#     "aiocoap>=0.4.7",
+#     "fastapi>=0.128.8",
+#     "uvicorn[standard]>=0.39.0",
+# ]
+# ///
 """Entry point: runs the web part, which also starts the CoAP part."""
 
 import uvicorn
