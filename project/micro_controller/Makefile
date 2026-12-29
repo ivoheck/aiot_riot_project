@@ -20,6 +20,7 @@ SRC = main.c
 SRC += gateways/coap_gateway.c
 SRC += actors/led.c
 SRC += sensors/gyro_sampler.c
+SRC += sensors/button_handler.c
 SRC += coap/coap_listener.c
 
 # Target as "[IPv6%Interface]:Port", override on the make command line.
