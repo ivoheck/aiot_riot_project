@@ -22,6 +22,10 @@ let renderTask;
 let renderVersion = 0;
 let pressTimeout;
 let ledUpdates = Promise.resolve();
+let ledButtonHovered = false;
+let ledPulseTimeout;
+let ledPulseVersion = 0;
+let ledPulseActive = false;
 
 try {
   pdfjs = await import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`);
@@ -176,6 +180,22 @@ function queueLedUpdate(color, payload) {
       console.error('Could not update LED', error);
     }
   });
+  return ledUpdates;
+}
+
+function pulseNavigationLed(color) {
+  const pulseVersion = ++ledPulseVersion;
+  clearTimeout(ledPulseTimeout);
+  ledPulseActive = true;
+  queueLedUpdate(color).then(() => {
+    if (pulseVersion !== ledPulseVersion) return;
+    ledPulseTimeout = setTimeout(() => {
+      if (pulseVersion !== ledPulseVersion) return;
+      ledPulseActive = false;
+      if (ledButtonHovered) queueLedUpdate('blue');
+      else queueLedUpdate('', '0 0 0');
+    }, 1000);
+  });
 }
 
 const events = new EventSource('/events');
@@ -194,31 +214,35 @@ events.addEventListener('gyro', (event) => {
   gyroData.textContent = `Gyro #${data.seq}: x ${data.x} · y ${data.y} · z ${data.z}`;
 });
 
-let ledButtonHovered = false;
 for (const button of toolbar.querySelectorAll('button')) {
   button.addEventListener('pointerenter', () => {
     if (ledButtonHovered) return;
     ledButtonHovered = true;
-    queueLedUpdate('blue');
+    if (!ledPulseActive) queueLedUpdate('blue');
   });
   button.addEventListener('pointerleave', (event) => {
     if (event.relatedTarget instanceof Element
         && event.relatedTarget.closest('#pdf-toolbar button')) return;
     if (!ledButtonHovered) return;
     ledButtonHovered = false;
-    queueLedUpdate('', '0 0 0');
+    if (!ledPulseActive) queueLedUpdate('', '0 0 0');
   });
+}
+
+function changePage(direction) {
+  if (!pdfDocument) return;
+  const nextPage = currentPage + direction;
+  if (nextPage < 1 || nextPage > pdfDocument.numPages) return;
+  currentPage = nextPage;
+  pulseNavigationLed(direction > 0 ? 'green' : 'red');
+  renderPage();
 }
 
 document.getElementById('header-choose').addEventListener('click', () => fileInput.click());
 document.getElementById('start-choose').addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => uploadPdf(fileInput.files[0]));
-document.getElementById('prev').addEventListener('click', () => {
-  if (currentPage > 1) { currentPage -= 1; renderPage(); }
-});
-document.getElementById('next').addEventListener('click', () => {
-  if (pdfDocument && currentPage < pdfDocument.numPages) { currentPage += 1; renderPage(); }
-});
+document.getElementById('prev').addEventListener('click', () => changePage(-1));
+document.getElementById('next').addEventListener('click', () => changePage(1));
 document.getElementById('zoom-out').addEventListener('click', () => {
   zoom = Math.max(.5, zoom - .1);
   renderPage();
@@ -230,9 +254,9 @@ document.getElementById('zoom-in').addEventListener('click', () => {
 window.addEventListener('keydown', (event) => {
   if (!pdfDocument || event.target instanceof HTMLInputElement) return;
   if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
-    if (currentPage > 1) { currentPage -= 1; renderPage(); }
+    changePage(-1);
   } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
-    if (currentPage < pdfDocument.numPages) { currentPage += 1; renderPage(); }
+    changePage(1);
   } else if (event.key === '+' || event.key === '=') {
     zoom = Math.min(3, zoom + .1); renderPage();
   } else if (event.key === '-') {
