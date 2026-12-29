@@ -11,9 +11,9 @@ function onGyroUpdate(d) {
   gyro.textContent = `gyro #${d.seq}: x ${d.x}  y ${d.y}  z ${d.z}`;
 
   if (lastGyro !== null) {
-    const dx = d.x - lastGyro.x;
-    const dy = d.y - lastGyro.y;
-    const dz = d.z - lastGyro.z;
+    const dx = d.x/10 - lastGyro.x;
+    const dy = d.y/10 - lastGyro.y;
+    const dz = d.z/10 - lastGyro.z;
 
     lastX = Math.min(100, Math.max(0, lastX + dx));
     lastY = Math.min(100, Math.max(0, lastY + dy));
@@ -22,7 +22,7 @@ function onGyroUpdate(d) {
   laser.style.setProperty('--laser-x', `${lastX}%`);
   laser.style.setProperty('--laser-y', `${lastY}%`);
 
-  lastGyro = { x: d.x, y: d.y, z: d.z };
+  lastGyro = { x: d.x/10, y: d.y/10, z: d.z/10 };
 }
 
 events.addEventListener('gyro', (e) => {
