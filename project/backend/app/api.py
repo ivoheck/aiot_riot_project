@@ -13,6 +13,7 @@ from pathlib import Path
 import aiocoap
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import coap, state
 
@@ -31,6 +32,7 @@ async def _lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=_lifespan)
+app.mount("/static", StaticFiles(directory=INDEX.parent), name="static")
 
 
 @app.get("/")

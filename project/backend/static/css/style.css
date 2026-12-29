@@ -1,0 +1,18 @@
+body {
+  font-family: sans-serif;
+  margin: 3rem;
+  transition: background 0.4s;
+}
+
+body.pressed {
+  background: #4caf50;
+  transition: none;
+}
+
+#blue-hover {
+  display: inline-block;
+  padding: 1.5rem 2rem;
+  border: 2px solid #1976d2;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
