@@ -21,6 +21,7 @@ let zoom = 1;
 let renderTask;
 let renderVersion = 0;
 let pressTimeout;
+let ledUpdates = Promise.resolve();
 
 try {
   pdfjs = await import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`);
@@ -32,6 +33,7 @@ try {
 }
 
 function showError(message) {
+  document.body.classList.remove('presenting');
   status.textContent = message;
   emptyState.hidden = false;
   canvas.hidden = true;
@@ -76,6 +78,7 @@ async function uploadPdf(file) {
     emptyState.hidden = true;
     canvas.hidden = false;
     toolbar.hidden = false;
+    document.body.classList.add('presenting');
     await renderPage();
   } catch (error) {
     documentName.textContent = 'Noch keine Präsentation geladen';
@@ -94,9 +97,10 @@ async function renderPage() {
     const page = await pdfDocument.getPage(currentPage);
     if (version !== renderVersion) return;
     const natural = page.getViewport({ scale: 1 });
-    const availableWidth = Math.max(100, workspace.clientWidth - 48);
-    const availableHeight = Math.max(100, workspace.clientHeight - 48);
-    const fit = Math.min(availableWidth / natural.width, availableHeight / natural.height, 1);
+    const padding = document.body.classList.contains('presenting') ? 32 : 48;
+    const availableWidth = Math.max(100, workspace.clientWidth - padding);
+    const availableHeight = Math.max(100, workspace.clientHeight - padding);
+    const fit = Math.min(availableWidth / natural.width, availableHeight / natural.height);
     const viewport = page.getViewport({ scale: fit * zoom });
     const pixelRatio = window.devicePixelRatio || 1;
 
@@ -157,6 +161,23 @@ async function refreshDevices() {
   }
 }
 
+function queueLedUpdate(color, payload) {
+  ledUpdates = ledUpdates.then(async () => {
+    try {
+      const options = { method: 'PUT' };
+      if (payload !== undefined) {
+        options.headers = { 'Content-Type': 'text/plain' };
+        options.body = payload;
+      }
+      const response = await fetch(`/api/led${color}`, options);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      eventStatus.textContent = `LED-Steuerung fehlgeschlagen: ${error.message}`;
+      console.error('Could not update LED', error);
+    }
+  });
+}
+
 const events = new EventSource('/events');
 events.addEventListener('device', (event) => {
   renderDevice(JSON.parse(event.data));
@@ -172,6 +193,22 @@ events.addEventListener('gyro', (event) => {
   const data = JSON.parse(event.data);
   gyroData.textContent = `Gyro #${data.seq}: x ${data.x} · y ${data.y} · z ${data.z}`;
 });
+
+let ledButtonHovered = false;
+for (const button of toolbar.querySelectorAll('button')) {
+  button.addEventListener('pointerenter', () => {
+    if (ledButtonHovered) return;
+    ledButtonHovered = true;
+    queueLedUpdate('blue');
+  });
+  button.addEventListener('pointerleave', (event) => {
+    if (event.relatedTarget instanceof Element
+        && event.relatedTarget.closest('#pdf-toolbar button')) return;
+    if (!ledButtonHovered) return;
+    ledButtonHovered = false;
+    queueLedUpdate('', '0 0 0');
+  });
+}
 
 document.getElementById('header-choose').addEventListener('click', () => fileInput.click());
 document.getElementById('start-choose').addEventListener('click', () => fileInput.click());

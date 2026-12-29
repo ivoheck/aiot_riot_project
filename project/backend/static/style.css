@@ -9,9 +9,9 @@
 body { margin: 0; min-width: 320px; min-height: 100vh; overflow: hidden; }
 button { font: inherit; }
 .topbar {
-  position: absolute;
+  position: fixed;
   inset: 0 0 auto;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -19,6 +19,7 @@ button { font: inherit; }
   padding: 0 2rem;
   background: linear-gradient(180deg, rgba(16, 19, 27, .98), rgba(16, 19, 27, .84));
   border-bottom: 1px solid #282d3b;
+  transition: transform .2s ease, opacity .2s ease;
 }
 .brand { font-size: 1.1rem; font-weight: 750; letter-spacing: .02em; white-space: nowrap; }
 .brand span { color: #8a9bff; }
@@ -55,10 +56,10 @@ button { font: inherit; }
   z-index: 3;
   top: 88px;
   right: 20px;
-  width: min(290px, calc(100vw - 40px));
+  width: min(230px, calc(100vw - 40px));
   max-height: calc(100vh - 180px);
   overflow: auto;
-  padding: 12px;
+  padding: 8px;
   background: rgba(23, 27, 38, .93);
   border: 1px solid #353b4d;
   border-radius: 12px;
@@ -66,27 +67,27 @@ button { font: inherit; }
   backdrop-filter: blur(14px);
 }
 .device-heading {
-  margin: 0 0 8px;
+  margin: 0 0 5px;
   color: #8f96aa;
-  font-size: .68rem;
+  font-size: .6rem;
   font-weight: 700;
   letter-spacing: .13em;
   text-transform: uppercase;
 }
-.device-status { display: grid; gap: 5px; }
+.device-status { display: grid; gap: 4px; }
 .device-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 7px 9px;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 7px;
   background: rgba(255, 255, 255, .035);
   border-radius: 8px;
 }
 .device-light {
   position: relative;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   flex: none;
   background: #f05261;
   border-radius: 50%;
@@ -94,7 +95,7 @@ button { font: inherit; }
 .device-light.online { background: #45d483; }
 .device-light.online::after {
   position: absolute;
-  inset: -4px;
+  inset: -3px;
   content: "";
   border: 1px solid rgba(69, 212, 131, .65);
   border-radius: 50%;
@@ -105,16 +106,16 @@ button { font: inherit; }
   100% { transform: scale(1.8); opacity: 0; }
 }
 .device-info { min-width: 0; }
-.device-name { display: block; font-size: .78rem; font-weight: 650; }
+.device-name { display: block; font-size: .68rem; font-weight: 650; }
 .device-ip {
   display: block;
   overflow: hidden;
   color: #a2a9bb;
-  font-size: .72rem;
+  font-size: .64rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.device-state { margin-left: auto; color: #a2a9bb; font-size: .68rem; }
+.device-state { margin-left: auto; color: #a2a9bb; font-size: .6rem; }
 .device-state.online { color: #6ee39b; }
 .event-panel {
   position: fixed;
@@ -155,6 +156,38 @@ button { font: inherit; }
     radial-gradient(ellipse at 50% 38%, rgba(69, 81, 123, .15), transparent 55%),
     #10131b;
 }
+body.presenting .workspace {
+  inset: 0;
+  padding: 16px;
+}
+body.presenting .topbar {
+  transform: translateY(calc(-100% + 12px));
+  opacity: 0;
+}
+body.presenting .topbar::after {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  width: 52px;
+  height: 10px;
+  content: "";
+  background: #525c85;
+  border-radius: 0 0 8px 8px;
+  transform: translateX(-50%);
+}
+body.presenting .topbar:hover,
+body.presenting .topbar:focus-within {
+  transform: translateY(0);
+  opacity: 1;
+}
+body.presenting .topbar:hover::after,
+body.presenting .topbar:focus-within::after {
+  opacity: 0;
+}
+body.presenting .device-panel {
+  top: 16px;
+  right: 16px;
+}
 .empty-state {
   display: grid;
   justify-items: center;
@@ -190,7 +223,7 @@ button { font: inherit; }
 }
 .pdf-toolbar {
   position: fixed;
-  z-index: 4;
+  z-index: 6;
   bottom: 18px;
   left: 50%;
   display: flex;
@@ -199,7 +232,7 @@ button { font: inherit; }
   min-height: 54px;
   padding: 7px 12px;
   color: #e9ebf3;
-  background: rgba(35, 40, 54, .96);
+  background: rgba(35, 40, 54, .82);
   border: 1px solid #444b60;
   border-radius: 13px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, .36);
@@ -217,7 +250,7 @@ button { font: inherit; }
   .brand { font-size: .95rem; }
   .document-name { display: none; }
   .topbar .button { min-height: 36px; padding: .4rem .6rem; font-size: .82rem; }
-  .device-panel { top: 73px; right: 10px; width: 220px; }
+  .device-panel { top: 73px; right: 10px; width: 190px; }
   .event-panel { bottom: 68px; left: 10px; max-width: 210px; padding: 9px 11px; }
   .event-status { font-size: .75rem; }
   .gyro-data { font-size: .68rem; }
@@ -227,6 +260,8 @@ button { font: inherit; }
   .pdf-toolbar .button { min-height: 34px; padding: .35rem .5rem; font-size: .78rem; }
   .page-count { min-width: 82px; font-size: .72rem; }
   .zoom-level { min-width: 40px; font-size: .72rem; }
+  body.presenting .workspace { padding: 8px; }
+  body.presenting .device-panel { top: 12px; right: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
