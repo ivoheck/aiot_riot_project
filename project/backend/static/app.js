@@ -1,0 +1,197 @@
+const PDFJS_VERSION = '4.10.38';
+const status = document.getElementById('upload-status');
+const fileInput = document.getElementById('pdf-file');
+const emptyState = document.getElementById('empty-state');
+const canvas = document.getElementById('pdf-canvas');
+const context = canvas.getContext('2d', { alpha: false });
+const workspace = document.getElementById('workspace');
+const toolbar = document.getElementById('pdf-toolbar');
+const pageNumber = document.getElementById('page-num');
+const pageCount = document.getElementById('page-count');
+const zoomLabel = document.getElementById('zoom-level');
+const deviceList = document.getElementById('device-list');
+const documentName = document.getElementById('document-name');
+let pdfjs;
+let pdfDocument;
+let currentPage = 1;
+let zoom = 1;
+let renderTask;
+let renderVersion = 0;
+
+try {
+  pdfjs = await import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`);
+  pdfjs.GlobalWorkerOptions.workerSrc =
+    `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.mjs`;
+} catch (error) {
+  status.textContent = 'PDF.js konnte nicht vom CDN geladen werden. Bitte Internetverbindung prüfen.';
+  console.error('PDF.js CDN load failed', error);
+}
+
+function showError(message) {
+  status.textContent = message;
+  emptyState.hidden = false;
+  canvas.hidden = true;
+  toolbar.hidden = true;
+}
+
+async function uploadPdf(file) {
+  if (!file) return;
+  status.textContent = '';
+  if (!pdfjs) {
+    showError('Der PDF-Viewer ist nicht verfügbar, weil PDF.js nicht geladen wurde.');
+    return;
+  }
+  if (!file.name.toLowerCase().endsWith('.pdf')) {
+    showError('Bitte eine PDF-Datei auswählen.');
+    return;
+  }
+  if (file.size > 50 * 1024 * 1024) {
+    showError('Die PDF-Datei darf höchstens 50 MiB groß sein.');
+    return;
+  }
+
+  documentName.textContent = 'PDF wird hochgeladen …';
+  try {
+    const response = await fetch('/api/pdfs', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-Filename': encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || `HTTP ${response.status}`);
+
+    documentName.textContent = result.filename;
+    const loadingTask = pdfjs.getDocument(`/api/pdfs/${encodeURIComponent(result.id)}`);
+    pdfDocument = await loadingTask.promise;
+    currentPage = 1;
+    zoom = 1;
+    pageCount.textContent = pdfDocument.numPages;
+    emptyState.hidden = true;
+    canvas.hidden = false;
+    toolbar.hidden = false;
+    await renderPage();
+  } catch (error) {
+    documentName.textContent = 'Noch keine Präsentation geladen';
+    showError(`PDF konnte nicht geladen werden: ${error.message}`);
+  } finally {
+    fileInput.value = '';
+  }
+}
+
+async function renderPage() {
+  if (!pdfDocument) return;
+  const version = ++renderVersion;
+  if (renderTask) renderTask.cancel();
+
+  try {
+    const page = await pdfDocument.getPage(currentPage);
+    if (version !== renderVersion) return;
+    const natural = page.getViewport({ scale: 1 });
+    const availableWidth = Math.max(100, workspace.clientWidth - 48);
+    const availableHeight = Math.max(100, workspace.clientHeight - 48);
+    const fit = Math.min(availableWidth / natural.width, availableHeight / natural.height, 1);
+    const viewport = page.getViewport({ scale: fit * zoom });
+    const pixelRatio = window.devicePixelRatio || 1;
+
+    canvas.width = Math.floor(viewport.width * pixelRatio);
+    canvas.height = Math.floor(viewport.height * pixelRatio);
+    canvas.style.width = `${viewport.width}px`;
+    canvas.style.height = `${viewport.height}px`;
+    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    pageNumber.textContent = currentPage;
+    document.getElementById('prev').disabled = currentPage <= 1;
+    document.getElementById('next').disabled = currentPage >= pdfDocument.numPages;
+    renderTask = page.render({
+      canvasContext: context,
+      viewport,
+      transform: pixelRatio === 1 ? null : [pixelRatio, 0, 0, pixelRatio, 0, 0],
+    });
+    await renderTask.promise;
+  } catch (error) {
+    if (error.name !== 'RenderingCancelledException') {
+      showError(`Seite konnte nicht gerendert werden: ${error.message}`);
+    }
+  } finally {
+    if (version === renderVersion) renderTask = null;
+  }
+}
+
+function renderDevices(devices) {
+  deviceList.replaceChildren();
+  const entries = devices.length
+    ? devices
+    : [{ ip: 'IP unbekannt', online: false }];
+  entries.forEach((device, index) => {
+    const row = document.createElement('div');
+    row.className = 'device-row';
+    const light = document.createElement('span');
+    light.className = `device-light${device.online ? ' online' : ''}`;
+    light.setAttribute('aria-label', device.online ? 'verbunden' : 'nicht verbunden');
+    const info = document.createElement('span');
+    info.className = 'device-info';
+    const name = document.createElement('span');
+    name.className = 'device-name';
+    name.textContent = `MicroController ${String(index + 1).padStart(2, '0')}`;
+    const ip = document.createElement('span');
+    ip.className = 'device-ip';
+    ip.textContent = device.ip;
+    const connection = document.createElement('span');
+    connection.className = `device-state${device.online ? ' online' : ''}`;
+    connection.textContent = device.online ? 'online' : 'offline';
+    info.append(name, ip);
+    row.append(light, info, connection);
+    deviceList.append(row);
+  });
+}
+
+async function refreshDevices() {
+  try {
+    const response = await fetch('/api/devices', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const result = await response.json();
+    renderDevices(result.devices);
+  } catch (error) {
+    renderDevices([]);
+    console.error('Could not refresh device list', error);
+  }
+}
+
+document.getElementById('header-choose').addEventListener('click', () => fileInput.click());
+document.getElementById('start-choose').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => uploadPdf(fileInput.files[0]));
+document.getElementById('prev').addEventListener('click', () => {
+  if (currentPage > 1) { currentPage -= 1; renderPage(); }
+});
+document.getElementById('next').addEventListener('click', () => {
+  if (pdfDocument && currentPage < pdfDocument.numPages) { currentPage += 1; renderPage(); }
+});
+document.getElementById('zoom-out').addEventListener('click', () => {
+  zoom = Math.max(.5, zoom - .1);
+  renderPage();
+});
+document.getElementById('zoom-in').addEventListener('click', () => {
+  zoom = Math.min(3, zoom + .1);
+  renderPage();
+});
+window.addEventListener('keydown', (event) => {
+  if (!pdfDocument || event.target instanceof HTMLInputElement) return;
+  if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+    if (currentPage > 1) { currentPage -= 1; renderPage(); }
+  } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+    if (currentPage < pdfDocument.numPages) { currentPage += 1; renderPage(); }
+  } else if (event.key === '+' || event.key === '=') {
+    zoom = Math.min(3, zoom + .1); renderPage();
+  } else if (event.key === '-') {
+    zoom = Math.max(.5, zoom - .1); renderPage();
+  }
+});
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(renderPage, 120);
+});
+refreshDevices();
+setInterval(refreshDevices, 5000);

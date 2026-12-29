@@ -1,8 +1,8 @@
 # Project
 
-The node (RIOT, Adafruit Feather nRF52840 Sense) sends an empty CoAP `POST /btn`
-when its button is pressed briefly. The backend on the remote device (laptop)
-receives it and pushes every press to a webpage, which flashes green.
+The node (RIOT, Adafruit Feather nRF52840 Sense) reports button and gyro events
+to the backend over CoAP. The backend also hosts MICRO.Presenter, a browser-based
+PDF presentation tool with a live overview of recently seen controllers.
 
 ```
 project/
@@ -40,11 +40,16 @@ python3 -m venv ~/coap-venv
 bash backend/start_server.sh
 ```
 
-CoAP on UDP 5683, HTTP on TCP 8000. Open `http://localhost:8000/`: the page
-turns green for a moment on every button press (pushed via Server-Sent Events).
-Hover over the blue control to turn the board LED blue; leaving it turns the LED
-off. This requires the board to have sent at least one button or gyro event so
-the backend can learn its address.
+CoAP on UDP 5683, HTTP on TCP 8000. Open `http://localhost:8000/` to use
+MICRO.Presenter. Select a PDF (up to 50 MiB) to upload it to the backend and
+present it with the page and zoom controls. PDF.js is loaded from jsDelivr, so
+the browser needs an Internet connection. Uploaded PDFs are temporary and are
+removed when the backend stops.
+
+The device panel shows every controller IP observed by the backend. A
+controller is shown as online when a CoAP message was received from it during
+the last 30 seconds; otherwise it is shown as offline. The list supports
+multiple controllers.
 
 The node accepts `PUT /ledred`, `PUT /ledgreen` and `PUT /ledblue` without a
 payload. `PUT /led` accepts three decimal RGB values from 0 to 255, for example

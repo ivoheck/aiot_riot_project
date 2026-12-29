@@ -1,25 +1,55 @@
-"""Shared state between the CoAP part and the web part.
-
-Holds no data, only hands each event on to whoever wants to be notified.
-"""
+"""Shared CoAP device status and event state for the backend."""
 
 import asyncio
+import ipaddress
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-# One queue per connected webpage, filled by the CoAP part, drained by the web
-# part. Items are (event name, data) tuples.
+# One queue per connected webpage, filled by the CoAP part.
 _listeners: set[asyncio.Queue] = set()
 _node_hostinfo: Optional[str] = None
+_devices: dict[str, datetime] = {}
+DEVICE_ONLINE_WINDOW = timedelta(seconds=30)
+
+
+def _source_ip(hostinfo: str) -> str:
+    if hostinfo.startswith("[") and "]" in hostinfo:
+        address = hostinfo[1:hostinfo.index("]")]
+    elif hostinfo.count(":") == 1:
+        address, port = hostinfo.rsplit(":", 1)
+        if not port.isdigit():
+            address = hostinfo
+    else:
+        address = hostinfo
+
+    try:
+        return ipaddress.ip_address(address).compressed
+    except ValueError:
+        return address
 
 
 def on_node_request(hostinfo: str) -> None:
-    """Remember the node address so the HTTP API can proxy LED commands."""
+    """Record the most recently heard node and update its last-seen time."""
     global _node_hostinfo
     _node_hostinfo = hostinfo
+    _devices[_source_ip(hostinfo)] = datetime.now(timezone.utc)
 
 
 def node_hostinfo() -> Optional[str]:
     return _node_hostinfo
+
+
+def connected_devices() -> list[dict]:
+    """Return every known node with a recent-activity connection status."""
+    now = datetime.now(timezone.utc)
+    return [
+        {
+            "ip": address,
+            "online": now - last_seen <= DEVICE_ONLINE_WINDOW,
+            "last_seen": last_seen.isoformat(),
+        }
+        for address, last_seen in sorted(_devices.items())
+    ]
 
 
 def _publish(event: str, data) -> None:

@@ -1,22 +1,22 @@
-"""Web part: a page that flashes green on every button press and shows the
-gyro values as they arrive.
-
-The page keeps one connection open (Server-Sent Events); each CoAP POST /btn
-and /gyro is pushed through it immediately, so no polling is needed.
-"""
+"""HTTP API and PDF presenter UI, alongside the CoAP device server."""
 
 import asyncio
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+import tempfile
+import uuid
+from urllib.parse import unquote
 
 import aiocoap
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import coap, state
 
 SSE_KEEPALIVE_S = 15
+MAX_PDF_SIZE = 50 * 1024 * 1024
 INDEX = Path(__file__).parent.parent / "static" / "index.html"
 
 
@@ -24,18 +24,88 @@ INDEX = Path(__file__).parent.parent / "static" / "index.html"
 async def _lifespan(app: FastAPI):
     # The CoAP server runs in this process; it reports presses via state.py.
     server_context = await coap.start_coap_server()
-    app.state.coap_client = await aiocoap.Context.create_client_context()
-    yield
-    await app.state.coap_client.shutdown()
-    await server_context.shutdown()
+    client_context = await aiocoap.Context.create_client_context()
+    with tempfile.TemporaryDirectory(prefix="micro-presenter-") as upload_dir:
+        app.state.coap_client = client_context
+        app.state.pdf_directory = Path(upload_dir)
+        app.state.pdfs = {}
+        try:
+            yield
+        finally:
+            await client_context.shutdown()
+            await server_context.shutdown()
 
 
 app = FastAPI(lifespan=_lifespan)
+app.mount("/static", StaticFiles(directory=INDEX.parent), name="static")
 
 
 @app.get("/")
 async def index():
     return FileResponse(INDEX, media_type="text/html")
+
+
+@app.get("/api/devices")
+async def get_devices():
+    return {"devices": state.connected_devices()}
+
+
+@app.post("/api/pdfs")
+async def upload_pdf(request: Request):
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip()
+    if content_type != "application/pdf":
+        raise HTTPException(status_code=415, detail="Upload must be a PDF file")
+
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_PDF_SIZE:
+                raise HTTPException(status_code=413, detail="PDF exceeds 50 MiB")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+
+    pdf_id = uuid.uuid4().hex
+    temporary_path = request.app.state.pdf_directory / f"{pdf_id}.upload"
+    pdf_path = request.app.state.pdf_directory / f"{pdf_id}.pdf"
+    size = 0
+    header = bytearray()
+
+    try:
+        with temporary_path.open("xb") as destination:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_PDF_SIZE:
+                    raise HTTPException(status_code=413, detail="PDF exceeds 50 MiB")
+                if len(header) < 5:
+                    header.extend(chunk[:5 - len(header)])
+                destination.write(chunk)
+
+        if not header.startswith(b"%PDF-"):
+            raise HTTPException(status_code=415, detail="File is not a valid PDF")
+
+        temporary_path.replace(pdf_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+    filename = unquote(request.headers.get("x-filename", "presentation.pdf"))
+    filename = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not filename:
+        filename = "presentation.pdf"
+    request.app.state.pdfs[pdf_id] = {"path": pdf_path, "filename": filename}
+    return {"id": pdf_id, "filename": filename}
+
+
+@app.get("/api/pdfs/{pdf_id}")
+async def get_pdf(pdf_id: str, request: Request):
+    pdf = request.app.state.pdfs.get(pdf_id)
+    if pdf is None:
+        raise HTTPException(status_code=404, detail="PDF not found")
+    return FileResponse(
+        pdf["path"],
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline", "Cache-Control": "no-store"},
+    )
 
 
 async def _set_led(request: Request, path: str, payload: bytes = b""):
@@ -78,7 +148,7 @@ async def events():
                     yield ": keepalive\n\n"
                     continue
                 event, data = item
-                yield f"event: {event}\ndata: {json.dumps(data)}\n\n"
+                yield f"event: {event}\ndata: {data}\n\n"
         finally:
             state.unsubscribe(queue)
 
