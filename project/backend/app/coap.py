@@ -2,6 +2,7 @@
 
 import struct
 
+import socket
 import aiocoap
 import aiocoap.resource as resource
 
@@ -10,6 +11,15 @@ from . import state
 # sequence number, x, y, z as little-endian signed 16-bit values
 GYRO_SAMPLE = struct.Struct("<Hhhh")
 
+def get_local_ipv6() -> str:
+    try:
+        # Baut eine virtuelle UDP-Verbindung zu einer öffentlichen IPv6-Adresse auf (Google DNS),
+        # um die ausgehende lokale IPv6-Schnittstelle zu ermitteln. Es werden keine Pakete gesendet.
+        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as s:
+            s.connect(("2001:4860:4860::8888", 80))
+            return s.getsockname()[0]
+    except Exception:
+        return "::1"  # Fallback auf Localhost, falls kein IPv6-Netzwerk verfügbar ist
 
 class ButtonResource(resource.Resource):
     async def render_post(self, request):
@@ -33,7 +43,8 @@ async def start_coap_server() -> aiocoap.Context:
     root.add_resource(["btn"], ButtonResource())
     root.add_resource(["gyro"], GyroResource())
     context = await aiocoap.Context.create_server_context(root)
-    print(f"CoAP server listening on [::]:{aiocoap.COAP_PORT}, resources: /btn /gyro")
+    ipv6_addr = get_local_ipv6()
+    print(f"CoAP server listening on [{ipv6_addr}]:{aiocoap.COAP_PORT}, resources: /btn /gyro")
     return context
 
 
