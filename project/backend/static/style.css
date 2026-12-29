@@ -73,7 +73,7 @@ button { font: inherit; }
   letter-spacing: .13em;
   text-transform: uppercase;
 }
-.device-list { display: grid; gap: 5px; }
+.device-status { display: grid; gap: 5px; }
 .device-row {
   display: flex;
   align-items: center;

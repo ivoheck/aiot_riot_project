@@ -8,7 +8,8 @@ from typing import Optional
 # One queue per connected webpage, filled by the CoAP part.
 _listeners: set[asyncio.Queue] = set()
 _node_hostinfo: Optional[str] = None
-_devices: dict[str, datetime] = {}
+_node_ip: Optional[str] = None
+_node_last_seen: Optional[datetime] = None
 DEVICE_ONLINE_WINDOW = timedelta(seconds=30)
 
 
@@ -29,27 +30,29 @@ def _source_ip(hostinfo: str) -> str:
 
 
 def on_node_request(hostinfo: str) -> None:
-    """Record the most recently heard node and update its last-seen time."""
-    global _node_hostinfo
+    """Record the single controller's address and last-seen time."""
+    global _node_hostinfo, _node_ip, _node_last_seen
     _node_hostinfo = hostinfo
-    _devices[_source_ip(hostinfo)] = datetime.now(timezone.utc)
+    _node_ip = _source_ip(hostinfo)
+    _node_last_seen = datetime.now(timezone.utc)
 
 
 def node_hostinfo() -> Optional[str]:
     return _node_hostinfo
 
 
-def connected_devices() -> list[dict]:
-    """Return every known node with a recent-activity connection status."""
+def connected_device() -> dict:
+    """Return the single controller with its recent-activity status."""
     now = datetime.now(timezone.utc)
-    return [
-        {
-            "ip": address,
-            "online": now - last_seen <= DEVICE_ONLINE_WINDOW,
-            "last_seen": last_seen.isoformat(),
-        }
-        for address, last_seen in sorted(_devices.items())
-    ]
+    online = (
+        _node_last_seen is not None
+        and now - _node_last_seen <= DEVICE_ONLINE_WINDOW
+    )
+    return {
+        "ip": _node_ip or "IP unbekannt",
+        "online": online,
+        "last_seen": _node_last_seen.isoformat() if _node_last_seen else None,
+    }
 
 
 def _publish(event: str, data) -> None:

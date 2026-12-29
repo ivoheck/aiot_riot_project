@@ -45,9 +45,9 @@ async def index():
     return FileResponse(INDEX, media_type="text/html")
 
 
-@app.get("/api/devices")
-async def get_devices():
-    return {"devices": state.connected_devices()}
+@app.get("/api/device")
+async def get_device():
+    return state.connected_device()
 
 
 @app.post("/api/pdfs")

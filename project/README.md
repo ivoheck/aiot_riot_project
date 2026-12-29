@@ -2,7 +2,7 @@
 
 The node (RIOT, Adafruit Feather nRF52840 Sense) reports button and gyro events
 to the backend over CoAP. The backend also hosts MICRO.Presenter, a browser-based
-PDF presentation tool with a live overview of recently seen controllers.
+PDF presentation tool with the status of the connected controller.
 
 ```
 project/
@@ -46,10 +46,10 @@ present it with the page and zoom controls. PDF.js is loaded from jsDelivr, so
 the browser needs an Internet connection. Uploaded PDFs are temporary and are
 removed when the backend stops.
 
-The device panel shows every controller IP observed by the backend. A
-controller is shown as online when a CoAP message was received from it during
-the last 30 seconds; otherwise it is shown as offline. The list supports
-multiple controllers.
+The device panel shows the single MicroController IP observed by the backend.
+It is shown as online when a CoAP message was received during the last
+30 seconds; otherwise it is shown as offline. Until the first CoAP message,
+the IP is shown as unknown.
 
 The node accepts `PUT /ledred`, `PUT /ledgreen` and `PUT /ledblue` without a
 payload. `PUT /led` accepts three decimal RGB values from 0 to 255, for example

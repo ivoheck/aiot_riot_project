@@ -9,7 +9,7 @@ const toolbar = document.getElementById('pdf-toolbar');
 const pageNumber = document.getElementById('page-num');
 const pageCount = document.getElementById('page-count');
 const zoomLabel = document.getElementById('zoom-level');
-const deviceList = document.getElementById('device-list');
+const deviceStatus = document.getElementById('device-status');
 const documentName = document.getElementById('document-name');
 let pdfjs;
 let pdfDocument;
@@ -119,42 +119,36 @@ async function renderPage() {
   }
 }
 
-function renderDevices(devices) {
-  deviceList.replaceChildren();
-  const entries = devices.length
-    ? devices
-    : [{ ip: 'IP unbekannt', online: false }];
-  entries.forEach((device, index) => {
-    const row = document.createElement('div');
-    row.className = 'device-row';
-    const light = document.createElement('span');
-    light.className = `device-light${device.online ? ' online' : ''}`;
-    light.setAttribute('aria-label', device.online ? 'verbunden' : 'nicht verbunden');
-    const info = document.createElement('span');
-    info.className = 'device-info';
-    const name = document.createElement('span');
-    name.className = 'device-name';
-    name.textContent = `MicroController ${String(index + 1).padStart(2, '0')}`;
-    const ip = document.createElement('span');
-    ip.className = 'device-ip';
-    ip.textContent = device.ip;
-    const connection = document.createElement('span');
-    connection.className = `device-state${device.online ? ' online' : ''}`;
-    connection.textContent = device.online ? 'online' : 'offline';
-    info.append(name, ip);
-    row.append(light, info, connection);
-    deviceList.append(row);
-  });
+function renderDevice(device) {
+  deviceStatus.replaceChildren();
+  const row = document.createElement('div');
+  row.className = 'device-row';
+  const light = document.createElement('span');
+  light.className = `device-light${device.online ? ' online' : ''}`;
+  light.setAttribute('aria-label', device.online ? 'verbunden' : 'nicht verbunden');
+  const info = document.createElement('span');
+  info.className = 'device-info';
+  const name = document.createElement('span');
+  name.className = 'device-name';
+  name.textContent = 'MicroController';
+  const ip = document.createElement('span');
+  ip.className = 'device-ip';
+  ip.textContent = device.ip;
+  const connection = document.createElement('span');
+  connection.className = `device-state${device.online ? ' online' : ''}`;
+  connection.textContent = device.online ? 'online' : 'offline';
+  info.append(name, ip);
+  row.append(light, info, connection);
+  deviceStatus.append(row);
 }
 
 async function refreshDevices() {
   try {
-    const response = await fetch('/api/devices', { cache: 'no-store' });
+    const response = await fetch('/api/device', { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const result = await response.json();
-    renderDevices(result.devices);
+    renderDevice(await response.json());
   } catch (error) {
-    renderDevices([]);
+    renderDevice({ ip: 'IP unbekannt', online: false });
     console.error('Could not refresh device list', error);
   }
 }
