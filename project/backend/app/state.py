@@ -32,9 +32,17 @@ def _source_ip(hostinfo: str) -> str:
 def on_node_request(hostinfo: str) -> None:
     """Record the single controller's address and last-seen time."""
     global _node_hostinfo, _node_ip, _node_last_seen
+    ip = _source_ip(hostinfo)
+    was_online = (
+        _node_last_seen is not None
+        and datetime.now(timezone.utc) - _node_last_seen <= DEVICE_ONLINE_WINDOW
+    )
+    device_changed = ip != _node_ip or not was_online
     _node_hostinfo = hostinfo
-    _node_ip = _source_ip(hostinfo)
+    _node_ip = ip
     _node_last_seen = datetime.now(timezone.utc)
+    if device_changed:
+        _publish("device", connected_device())
 
 
 def node_hostinfo() -> Optional[str]:

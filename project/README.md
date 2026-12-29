@@ -42,9 +42,10 @@ bash backend/start_server.sh
 
 CoAP on UDP 5683, HTTP on TCP 8000. Open `http://localhost:8000/` to use
 MICRO.Presenter. Select a PDF (up to 50 MiB) to upload it to the backend and
-present it with the page and zoom controls. PDF.js is loaded from jsDelivr, so
-the browser needs an Internet connection. Uploaded PDFs are temporary and are
-removed when the backend stops.
+present it with the page and zoom controls. Button and gyro events continue to
+arrive immediately over Server-Sent Events while the PDF viewer is open. PDF.js
+is loaded from jsDelivr, so the browser needs an Internet connection. Uploaded
+PDFs are temporary and are removed when the backend stops.
 
 The device panel shows the single MicroController IP observed by the backend.
 It is shown as online when a CoAP message was received during the last

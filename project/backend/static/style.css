@@ -116,6 +116,34 @@ button { font: inherit; }
 }
 .device-state { margin-left: auto; color: #a2a9bb; font-size: .68rem; }
 .device-state.online { color: #6ee39b; }
+.event-panel {
+  position: fixed;
+  z-index: 3;
+  bottom: 20px;
+  left: 20px;
+  max-width: min(310px, calc(100vw - 40px));
+  padding: 12px 15px;
+  background: rgba(23, 27, 38, .93);
+  border: 1px solid #353b4d;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, .25);
+  transition: border-color .15s ease, background .15s ease;
+  backdrop-filter: blur(14px);
+}
+.event-panel.pressed {
+  background: rgba(31, 76, 57, .96);
+  border-color: #45d483;
+}
+.event-heading {
+  margin-bottom: 5px;
+  color: #8f96aa;
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.event-status { font-size: .82rem; }
+.gyro-data { margin-top: 5px; color: #a2a9bb; font-size: .75rem; }
 .workspace {
   position: absolute;
   inset: 76px 0 82px;
@@ -190,6 +218,9 @@ button { font: inherit; }
   .document-name { display: none; }
   .topbar .button { min-height: 36px; padding: .4rem .6rem; font-size: .82rem; }
   .device-panel { top: 73px; right: 10px; width: 220px; }
+  .event-panel { bottom: 68px; left: 10px; max-width: 210px; padding: 9px 11px; }
+  .event-status { font-size: .75rem; }
+  .gyro-data { font-size: .68rem; }
   .workspace { inset: 64px 0 76px; padding: 12px; }
   .empty-state { padding: 32px 20px; }
   .pdf-toolbar { bottom: 10px; gap: 6px; min-height: 48px; padding: 6px; }

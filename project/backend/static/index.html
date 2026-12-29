@@ -32,6 +32,12 @@
       <canvas id="pdf-canvas" hidden aria-label="Aktuelle PDF-Seite"></canvas>
     </main>
 
+    <aside id="event-panel" class="event-panel" aria-live="polite">
+      <div class="event-heading">Live vom MicroController</div>
+      <div id="event-status" class="event-status">Warte auf Ereignisse …</div>
+      <div id="gyro-data" class="gyro-data">Gyro: -</div>
+    </aside>
+
     <nav id="pdf-toolbar" class="pdf-toolbar" aria-label="PDF-Steuerung" hidden>
       <button id="prev" class="button" type="button" aria-label="Vorherige Seite">← Zurück</button>
       <button id="next" class="button" type="button" aria-label="Nächste Seite">Weiter →</button>

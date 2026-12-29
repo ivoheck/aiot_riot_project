@@ -141,6 +141,7 @@ async def events():
 
     async def stream():
         try:
+            yield f"event: device\ndata: {json.dumps(state.connected_device())}\n\n"
             while True:
                 try:
                     item = await asyncio.wait_for(queue.get(), SSE_KEEPALIVE_S)
@@ -148,7 +149,7 @@ async def events():
                     yield ": keepalive\n\n"
                     continue
                 event, data = item
-                yield f"event: {event}\ndata: {data}\n\n"
+                yield f"event: {event}\ndata: {json.dumps(data)}\n\n"
         finally:
             state.unsubscribe(queue)
 

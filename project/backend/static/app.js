@@ -11,12 +11,16 @@ const pageCount = document.getElementById('page-count');
 const zoomLabel = document.getElementById('zoom-level');
 const deviceStatus = document.getElementById('device-status');
 const documentName = document.getElementById('document-name');
+const eventPanel = document.getElementById('event-panel');
+const eventStatus = document.getElementById('event-status');
+const gyroData = document.getElementById('gyro-data');
 let pdfjs;
 let pdfDocument;
 let currentPage = 1;
 let zoom = 1;
 let renderTask;
 let renderVersion = 0;
+let pressTimeout;
 
 try {
   pdfjs = await import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`);
@@ -152,6 +156,22 @@ async function refreshDevices() {
     console.error('Could not refresh device list', error);
   }
 }
+
+const events = new EventSource('/events');
+events.addEventListener('device', (event) => {
+  renderDevice(JSON.parse(event.data));
+});
+events.addEventListener('press', (event) => {
+  const data = JSON.parse(event.data);
+  eventStatus.textContent = `Tastendruck von ${data.source}`;
+  eventPanel.classList.add('pressed');
+  clearTimeout(pressTimeout);
+  pressTimeout = setTimeout(() => eventPanel.classList.remove('pressed'), 300);
+});
+events.addEventListener('gyro', (event) => {
+  const data = JSON.parse(event.data);
+  gyroData.textContent = `Gyro #${data.seq}: x ${data.x} · y ${data.y} · z ${data.z}`;
+});
 
 document.getElementById('header-choose').addEventListener('click', () => fileInput.click());
 document.getElementById('start-choose').addEventListener('click', () => fileInput.click());
