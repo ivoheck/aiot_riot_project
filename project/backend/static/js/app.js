@@ -1,6 +1,7 @@
 import { attachGyroLaser } from './gyro.js';
 
 const PDFJS_VERSION = '4.10.38';
+const BUTTON_DOUBLE_CLICK_MS = 300;
 const status = document.getElementById('upload-status');
 const fileInput = document.getElementById('pdf-file');
 const emptyState = document.getElementById('empty-state');
@@ -24,6 +25,7 @@ let zoom = 1;
 let renderTask;
 let renderVersion = 0;
 let pressTimeout;
+let buttonClickTimer = null;
 let ledUpdates = Promise.resolve();
 let ledButtonHovered = false;
 let ledPulseTimeout;
@@ -217,6 +219,20 @@ events.addEventListener('press', (event) => {
   eventPanel.classList.add('pressed');
   clearTimeout(pressTimeout);
   pressTimeout = setTimeout(() => eventPanel.classList.remove('pressed'), 300);
+
+  if (buttonClickTimer !== null) {
+    clearTimeout(buttonClickTimer);
+    buttonClickTimer = null;
+    eventStatus.textContent = 'Doppelklick: vorherige Seite';
+    changePage(-1);
+    return;
+  }
+
+  buttonClickTimer = setTimeout(() => {
+    buttonClickTimer = null;
+    eventStatus.textContent = 'Einzelklick: nächste Seite';
+    changePage(1);
+  }, BUTTON_DOUBLE_CLICK_MS);
 });
 updateLaserPosition = attachGyroLaser(events, gyroData, laser, canvas);
 
