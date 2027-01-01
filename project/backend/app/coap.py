@@ -34,7 +34,10 @@ class GyroResource(resource.Resource):
         if len(request.payload) == GYRO_SAMPLE.size:
             seq, x, y, z = GYRO_SAMPLE.unpack(request.payload)
             state.on_gyro_sample(seq, x, y, z)
-        return aiocoap.Message(code=aiocoap.CHANGED)
+        response = aiocoap.Message(code=aiocoap.CHANGED)
+        if request.mtype == aiocoap.NON:
+            response.opt.no_response = 0x02
+        return response
 
 
 async def start_coap_server() -> aiocoap.Context:
