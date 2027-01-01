@@ -1,60 +1,52 @@
-/* Gyro values as they arrive from the board over /events. */
-
-const gyro = document.getElementById('gyro');
-const laser = document.getElementById('laser');
-
-let lastGyro = null;
-let lastX = 50;
-let lastY = 50;
-
-const dt = 0.02;                   
-const gain = 0.2;                     
-const deadband = 30;
-
+const DT = 0.02;
+const GAIN = 0.2;
+const DEADBAND = 30;
 const DIM_TIMEOUT_MS = 50;
-let dimTimer = null;
 
-function setLaserDimmed(dimmed) {
-  laser.classList.toggle('dimmed', dimmed);
-}
+export function attachGyroLaser(events, gyroData, laser, canvas) {
+  let lastGyro = null;
+  let lastX = 50;
+  let lastY = 50;
+  let dimTimer;
 
-function resetDimTimer() {
-  clearTimeout(dimTimer);
-  setLaserDimmed(false); 
-
-  dimTimer = setTimeout(() => {
-    setLaserDimmed(true);
-  }, DIM_TIMEOUT_MS);
-}
-
-function onGyroUpdate(d) {
-  gyro.textContent = `gyro #${d.seq}: x ${d.x}  y ${d.y}  z ${d.z}`;
-
-  if (lastGyro !== null) {
-    const dy = d.y - lastGyro.y;
-    const dz = d.z - lastGyro.z;
-
-    const rateZ = -d.z; 
-    const rateY = d.y; 
-
-    lastX = Math.min(100, Math.max(0, lastX + rateZ * gain * dt * (Math.abs(rateZ) > deadband)));
-    lastY = Math.min(100, Math.max(0, lastY + rateY * gain * dt * (Math.abs(rateY) > deadband)));
+  function updatePosition() {
+    const bounds = canvas.getBoundingClientRect();
+    laser.style.setProperty('--laser-x', `${bounds.left + bounds.width * lastX / 100}px`);
+    laser.style.setProperty('--laser-y', `${bounds.top + bounds.height * lastY / 100}px`);
   }
 
-  laser.style.setProperty('--laser-x', `${lastX}%`);
-  laser.style.setProperty('--laser-y', `${lastY}%`);
-
-  lastGyro = { x: d.x, y: d.y, z: d.z };
-  resetDimTimer();
-}
-
-setLaserDimmed(true);
-
-events.addEventListener('gyro', (e) => {
-  try {
-    const d = JSON.parse(e.data);
-    onGyroUpdate(d);
-  } catch (err) {
-    console.error('Could not pars Gyro-JSON:', err);
+  function setDimmed(dimmed) {
+    laser.classList.toggle('dimmed', dimmed);
   }
-});
+
+  function handleGyroEvent(event) {
+    try {
+      const data = JSON.parse(event.data);
+      if (![data.seq, data.x, data.y, data.z].every(Number.isFinite)) {
+        throw new Error('Invalid gyro data');
+      }
+
+      gyroData.textContent = `Gyro #${data.seq}: x ${data.x} · y ${data.y} · z ${data.z}`;
+
+      if (lastGyro !== null) {
+        const rateZ = -data.z;
+        const rateY = data.y;
+        lastX = Math.min(100, Math.max(0, lastX + rateZ * GAIN * DT * (Math.abs(rateZ) > DEADBAND)));
+        lastY = Math.min(100, Math.max(0, lastY + rateY * GAIN * DT * (Math.abs(rateY) > DEADBAND)));
+      }
+
+      updatePosition();
+      lastGyro = data;
+
+      clearTimeout(dimTimer);
+      setDimmed(false);
+      dimTimer = setTimeout(() => setDimmed(true), DIM_TIMEOUT_MS);
+    } catch (error) {
+      console.error('Could not parse gyro event:', error);
+    }
+  }
+
+  setDimmed(true);
+  events.addEventListener('gyro', handleGyroEvent);
+  return updatePosition;
+}

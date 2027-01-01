@@ -1,3 +1,5 @@
+import { attachGyroLaser } from './js/gyro.js';
+
 const PDFJS_VERSION = '4.10.38';
 const status = document.getElementById('upload-status');
 const fileInput = document.getElementById('pdf-file');
@@ -14,6 +16,7 @@ const documentName = document.getElementById('document-name');
 const eventPanel = document.getElementById('event-panel');
 const eventStatus = document.getElementById('event-status');
 const gyroData = document.getElementById('gyro-data');
+const laser = document.getElementById('laser');
 let pdfjs;
 let pdfDocument;
 let currentPage = 1;
@@ -26,6 +29,7 @@ let ledButtonHovered = false;
 let ledPulseTimeout;
 let ledPulseVersion = 0;
 let ledPulseActive = false;
+let updateLaserPosition = () => {};
 
 try {
   pdfjs = await import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`);
@@ -41,6 +45,7 @@ function showError(message) {
   status.textContent = message;
   emptyState.hidden = false;
   canvas.hidden = true;
+  laser.hidden = true;
   toolbar.hidden = true;
 }
 
@@ -61,6 +66,7 @@ async function uploadPdf(file) {
   }
 
   documentName.textContent = 'PDF wird hochgeladen …';
+  laser.hidden = true;
   try {
     const response = await fetch('/api/pdfs', {
       method: 'POST',
@@ -84,6 +90,8 @@ async function uploadPdf(file) {
     toolbar.hidden = false;
     document.body.classList.add('presenting');
     await renderPage();
+    updateLaserPosition();
+    laser.hidden = false;
   } catch (error) {
     documentName.textContent = 'Noch keine Präsentation geladen';
     showError(`PDF konnte nicht geladen werden: ${error.message}`);
@@ -122,6 +130,7 @@ async function renderPage() {
       transform: pixelRatio === 1 ? null : [pixelRatio, 0, 0, pixelRatio, 0, 0],
     });
     await renderTask.promise;
+    updateLaserPosition();
   } catch (error) {
     if (error.name !== 'RenderingCancelledException') {
       showError(`Seite konnte nicht gerendert werden: ${error.message}`);
@@ -209,10 +218,7 @@ events.addEventListener('press', (event) => {
   clearTimeout(pressTimeout);
   pressTimeout = setTimeout(() => eventPanel.classList.remove('pressed'), 300);
 });
-events.addEventListener('gyro', (event) => {
-  const data = JSON.parse(event.data);
-  gyroData.textContent = `Gyro #${data.seq}: x ${data.x} · y ${data.y} · z ${data.z}`;
-});
+updateLaserPosition = attachGyroLaser(events, gyroData, laser, canvas);
 
 for (const button of toolbar.querySelectorAll('button')) {
   button.addEventListener('pointerenter', () => {

@@ -6,7 +6,6 @@
     <meta name="theme-color" content="#10131b">
     <title>MICRO.Presenter</title>
     <link rel="stylesheet" href="/static/style.css">
-    <link rel="stylesheet" href="/static/css/style.css">
     <link rel="stylesheet" href="/static/css/laser.css">
   </head>
   <body>
@@ -32,6 +31,7 @@
         <p id="upload-status" class="error-message" role="status"></p>
       </section>
       <canvas id="pdf-canvas" hidden aria-label="Aktuelle PDF-Seite"></canvas>
+      <div id="laser" hidden aria-hidden="true"></div>
     </main>
 
     <aside id="event-panel" class="event-panel" aria-live="polite">
@@ -51,7 +51,5 @@
     </nav>
 
     <script type="module" src="/static/app.js"></script>
-    <script src="/static/js/app.js"></script>
-    <script src="/static/js/gyro.js"></script>
   </body>
 </html>
